@@ -97,6 +97,10 @@ extend type Mutation {
   Generate a new DirectAccessToken
   """
   generateDirectAccessToken(
+    """
+    Kept for compatibility: only null or the session user's ID is accepted.
+    The token always belongs to the session user.
+    """
     userID: ID64 = null
     description: String! = ""
     expiresAt: Time = null

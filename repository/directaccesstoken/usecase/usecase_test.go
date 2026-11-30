@@ -179,27 +179,6 @@ func TestGenerateDefaultsToSessionUser(t *testing.T) {
 	}
 }
 
-func TestGenerateForAnotherUserRequiresCreateAll(t *testing.T) {
-	t.Parallel()
-
-	repository := &recordingRepository{}
-	_, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner", "directaccesstoken.create.account"), otherUserID, sessionAccountID, "", expiry())
-	if !errors.Is(err, ErrTokenForAnotherUser) {
-		t.Fatalf("err = %v, want %v", err, ErrTokenForAnotherUser)
-	}
-	if repository.generatedUser != nil {
-		t.Fatal("token generated for another user")
-	}
-
-	_, err = New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.all"), otherUserID, sessionAccountID, "", expiry())
-	if err != nil {
-		t.Fatalf("generate with create.all: %v", err)
-	}
-	if repository.generatedUser == nil || *repository.generatedUser != otherUserID {
-		t.Fatalf("generated user = %v, want %d", repository.generatedUser, otherUserID)
-	}
-}
-
 func TestGenerateRequiresSessionUser(t *testing.T) {
 	t.Parallel()
 
@@ -312,5 +291,36 @@ func TestGetOtherUsersTokenRequiresWiderCover(t *testing.T) {
 
 	if _, err := tokenUsecase.Get(sessionContext("jwt", "directaccesstoken.view.all"), 3); err != nil {
 		t.Fatalf("all cover: %v", err)
+	}
+}
+
+func TestGenerateOnlyForTheSessionUser(t *testing.T) {
+	t.Parallel()
+
+	repository := &recordingRepository{}
+	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), sessionUserID, sessionAccountID, "", expiry()); err != nil {
+		t.Fatalf("own key: %v", err)
+	}
+	if repository.generatedUser == nil || *repository.generatedUser != sessionUserID {
+		t.Fatalf("own key: generated user = %v, want %d", repository.generatedUser, sessionUserID)
+	}
+
+	repository = &recordingRepository{}
+	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry()); err != nil {
+		t.Fatalf("null userID: %v", err)
+	}
+	if repository.generatedUser == nil || *repository.generatedUser != sessionUserID {
+		t.Fatalf("null userID: generated user = %v, want %d", repository.generatedUser, sessionUserID)
+	}
+
+	for _, permission := range []string{"directaccesstoken.create.owner", "directaccesstoken.create.account", "directaccesstoken.create.all", "directaccesstoken.create.system"} {
+		repository := &recordingRepository{}
+		_, err := New(repository).Generate(sessionContext("jwt", permission), otherUserID, sessionAccountID, "", expiry())
+		if !errors.Is(err, ErrTokenForAnotherUser) {
+			t.Fatalf("%s: err = %v, want %v", permission, err, ErrTokenForAnotherUser)
+		}
+		if repository.generatedUser != nil {
+			t.Fatalf("%s: a token was generated for another user", permission)
+		}
 	}
 }

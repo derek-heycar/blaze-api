@@ -170,7 +170,7 @@ The framework is meant to be safe by default; most of these can be tuned, few sh
 | JWT | HS256 only, `exp` required, `iss`/`aud` checked when set, secret ≥ 32 bytes; token from the `Authorization` header only (`tokenextractor.HeaderOrWebsocketQuery` allows `?access_token=` on websocket handshakes); optional revocation (`jwt.NewCacheRevocationStore`, used by `logout`) |
 | GraphQL | complexity ≤ 1000, depth ≤ 12, aliases ≤ 30, introspection off (`server/graphql/limits`); page size ≤ `repository.MaxPageSize` (1000); `@cacheData` keys are per user and account and the directive can't be set from queries |
 | HTTP | header timeout, idle timeout, body size limit, panic recovery, graceful shutdown; CORS only for `SERVER_HTTP_CORS_ORIGINS` (`middleware.CORS`) |
-| Sessions | `auth.cross.account` (`AccountID[:UserID]`) needs the `auth.cross` permission for any switch; API keys can't switch accounts, create keys or change passwords |
+| Sessions | `auth.cross.account` (`AccountID[:UserID]`) needs the `auth.cross` permission for any switch; API keys can't switch accounts, create keys or change passwords; a key is always issued for the session user |
 | Social login | signed, browser-bound OAuth2 `state`; `redirect` only to allowed URLs (`rest.WithAllowedRedirectURLs`); linking to the logged-in user requires the `Authorization` header; provider tokens are never returned by GraphQL |
 | Passwords | bcrypt over HMAC-SHA256, any length; reset tokens from `crypto/rand`; login and reset don't reveal whether an email is registered |
 | Debug | off unless `DEBUG=true`; the config dump masks secrets; tokens are never logged |
