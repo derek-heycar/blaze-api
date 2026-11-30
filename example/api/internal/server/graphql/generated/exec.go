@@ -110,6 +110,7 @@ type ComplexityRoot struct {
 	}
 
 	AuthSession struct {
+		AccessToken           func(childComplexity int) int
 		AccessTokenExpiresAt  func(childComplexity int) int
 		Active                func(childComplexity int) int
 		ClientID              func(childComplexity int) int
@@ -138,6 +139,7 @@ type ComplexityRoot struct {
 		Description func(childComplexity int) int
 		ExpiresAt   func(childComplexity int) int
 		ID          func(childComplexity int) int
+		Scopes      func(childComplexity int) int
 		Token       func(childComplexity int) int
 		UserID      func(childComplexity int) int
 	}
@@ -216,7 +218,7 @@ type ComplexityRoot struct {
 		DeleteAuthSession         func(childComplexity int, id uint64) int
 		DeleteRole                func(childComplexity int, id uint64, msg *string) int
 		DisconnectSocialAccount   func(childComplexity int, id uint64) int
-		GenerateDirectAccessToken func(childComplexity int, userID *uint64, description string, expiresAt *time.Time) int
+		GenerateDirectAccessToken func(childComplexity int, userID *uint64, description string, expiresAt *time.Time, scopes []models.DirectAccessTokenScope) int
 		InviteAccountMember       func(childComplexity int, accountID uint64, member models.InviteMemberInput) int
 		Login                     func(childComplexity int, email string, password string, accountID *uint64) int
 		Logout                    func(childComplexity int) int
@@ -335,6 +337,7 @@ type ComplexityRoot struct {
 		ExpiresAt func(childComplexity int) int
 		IsAdmin   func(childComplexity int) int
 		Roles     func(childComplexity int) int
+		Scopes    func(childComplexity int) int
 		Token     func(childComplexity int) int
 	}
 
@@ -425,7 +428,7 @@ type MutationResolver interface {
 	UpdateAuthClient(ctx context.Context, id string, input models.AuthClientUpdateInput) (*models.AuthClientPayload, error)
 	DeleteAuthClient(ctx context.Context, id string, msg *string) (*models.AuthClientPayload, error)
 	DeleteAuthSession(ctx context.Context, id uint64) (*models.AuthSession, error)
-	GenerateDirectAccessToken(ctx context.Context, userID *uint64, description string, expiresAt *time.Time) (*models.DirectAccessTokenPayload, error)
+	GenerateDirectAccessToken(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, scopes []models.DirectAccessTokenScope) (*models.DirectAccessTokenPayload, error)
 	RevokeDirectAccessToken(ctx context.Context, filter models.DirectAccessTokenListFilter) (*models.StatusResponse, error)
 	SetOption(ctx context.Context, name string, value *types.NullableJSON, typeArg models.OptionType, targetID uint64) (*models.OptionPayload, error)
 	CreateRole(ctx context.Context, input models.RBACRoleInput) (*models.RBACRolePayload, error)
@@ -748,6 +751,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AuthClientPayload.ClientMutationID(childComplexity), true
 
+	case "AuthSession.accessToken":
+		if e.ComplexityRoot.AuthSession.AccessToken == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthSession.AccessToken(childComplexity), true
 	case "AuthSession.accessTokenExpiresAt":
 		if e.ComplexityRoot.AuthSession.AccessTokenExpiresAt == nil {
 			break
@@ -882,6 +891,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DirectAccessToken.ID(childComplexity), true
+	case "DirectAccessToken.scopes":
+		if e.ComplexityRoot.DirectAccessToken.Scopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DirectAccessToken.Scopes(childComplexity), true
 	case "DirectAccessToken.token":
 		if e.ComplexityRoot.DirectAccessToken.Token == nil {
 			break
@@ -1267,7 +1282,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.GenerateDirectAccessToken(childComplexity, args["userID"].(*uint64), args["description"].(string), args["expiresAt"].(*time.Time)), true
+		return e.ComplexityRoot.Mutation.GenerateDirectAccessToken(childComplexity, args["userID"].(*uint64), args["description"].(string), args["expiresAt"].(*time.Time), args["scopes"].([]models.DirectAccessTokenScope)), true
 	case "Mutation.inviteAccountMember":
 		if e.ComplexityRoot.Mutation.InviteAccountMember == nil {
 			break
@@ -2007,6 +2022,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionToken.Roles(childComplexity), true
+	case "SessionToken.scopes":
+		if e.ComplexityRoot.SessionToken.Scopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionToken.Scopes(childComplexity), true
 	case "SessionToken.token":
 		if e.ComplexityRoot.SessionToken.Token == nil {
 			break
@@ -2520,7 +2541,7 @@ directive @cacheData(
   ttl: Int!
   key: String
   fields: [String!]
-) on FIELD_DEFINITION | FIELD
+) on FIELD_DEFINITION
 
 # Validation directives
 
@@ -2610,7 +2631,7 @@ input Page {
   offset: Int
 
   """
-  Page number to start at (0-based), defaults to 0 (0, 1, 2, etc.)
+  Page number to start at (1-based), defaults to 1 (1, 2, 3, etc.)
   """
   startPage: Int
 
@@ -3225,7 +3246,7 @@ extend type Mutation {
 `, BuiltIn: false},
 	{Name: "../../../../../../repository/authclient/delivery/graphql/auth_session.graphql", Input: `"""
 AuthSession is an OAuth2 session stored for an external client.
-Raw access and refresh tokens are never exposed.
+Refresh tokens are never exposed.
 """
 type AuthSession {
   ID: ID64!
@@ -3238,6 +3259,7 @@ type AuthSession {
   grantedScope: [String!]
   requestedAudience: [String!]
   grantedAudience: [String!]
+  accessToken: String!
   accessTokenExpiresAt: Time!
   refreshTokenExpiresAt: Time!
   createdAt: Time!
@@ -3309,12 +3331,23 @@ extend type Mutation {
     @hasPermissions(permissions: ["auth_session.delete.*"])
 }
 `, BuiltIn: false},
-	{Name: "../../../../../../repository/directaccesstoken/delivery/graphql/directaccesstoken.graphql", Input: `type DirectAccessToken {
+	{Name: "../../../../../../repository/directaccesstoken/delivery/graphql/directaccesstoken.graphql", Input: `"""
+What a session authenticated by the token may do.
+READ: queries; every token has it. WRITE: create, update and filter mutations. RUN_PAUSE: run and pause mutations.
+"""
+enum DirectAccessTokenScope {
+  READ
+  WRITE
+  RUN_PAUSE
+}
+
+type DirectAccessToken {
   ID: ID64!
   token: String!
   description: String!
   userID: ID64
   accountID: ID64!
+  scopes: [DirectAccessTokenScope!]!
   createdAt: Time!
   expiresAt: Time!
 }
@@ -3408,9 +3441,17 @@ extend type Mutation {
   Generate a new DirectAccessToken
   """
   generateDirectAccessToken(
+    """
+    Kept for compatibility: only null or the session user's ID is accepted.
+    The token always belongs to the session user.
+    """
     userID: ID64 = null
     description: String! = ""
     expiresAt: Time = null
+    """
+    Scopes of the new token. Omit for every scope. READ is always added.
+    """
+    scopes: [DirectAccessTokenScope!] = null
   ): DirectAccessTokenPayload
     @hasPermissions(permissions: ["directaccesstoken.create.*"])
 
@@ -3842,8 +3883,8 @@ extend type Mutation {
   socialAccountID: ID64!
 
   tokenType: String!
-  accessToken: String!
-  refreshToken: String!
+  accessToken: String! @deprecated(reason: "Provider tokens are not exposed; always empty")
+  refreshToken: String! @deprecated(reason: "Provider tokens are not exposed; always empty")
   scope: [String!]
 
   createdAt: Time!
@@ -4057,6 +4098,10 @@ type SessionToken {
   expiresAt: Time!
   isAdmin: Boolean!
   roles: [String!]
+  """
+  Scopes of the API key that authenticated the session. Null for a login token.
+  """
+  scopes: [DirectAccessTokenScope!]
 }
 
 ###############################################################################
@@ -4609,6 +4654,8 @@ func (ec *executionContext) childFields_AuthSession(ctx context.Context, field g
 		return ec.fieldContext_AuthSession_requestedAudience(ctx, field)
 	case "grantedAudience":
 		return ec.fieldContext_AuthSession_grantedAudience(ctx, field)
+	case "accessToken":
+		return ec.fieldContext_AuthSession_accessToken(ctx, field)
 	case "accessTokenExpiresAt":
 		return ec.fieldContext_AuthSession_accessTokenExpiresAt(ctx, field)
 	case "refreshTokenExpiresAt":
@@ -4645,6 +4692,8 @@ func (ec *executionContext) childFields_DirectAccessToken(ctx context.Context, f
 		return ec.fieldContext_DirectAccessToken_userID(ctx, field)
 	case "accountID":
 		return ec.fieldContext_DirectAccessToken_accountID(ctx, field)
+	case "scopes":
+		return ec.fieldContext_DirectAccessToken_scopes(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_DirectAccessToken_createdAt(ctx, field)
 	case "expiresAt":
@@ -4899,6 +4948,8 @@ func (ec *executionContext) childFields_SessionToken(ctx context.Context, field 
 		return ec.fieldContext_SessionToken_isAdmin(ctx, field)
 	case "roles":
 		return ec.fieldContext_SessionToken_roles(ctx, field)
+	case "scopes":
+		return ec.fieldContext_SessionToken_scopes(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionToken", field.Name)
 }
@@ -5182,20 +5233,6 @@ func (ec *executionContext) _fieldMiddleware(ctx context.Context, obj any, next 
 					return nil, errors.New("directive auth is not implemented")
 				}
 				return ec.Directives.Auth(ctx, obj, n)
-			}
-		case "cacheData":
-			rawArgs := d.ArgumentMap(ec.Variables)
-			args, err := ec.dir_cacheData_args(ctx, rawArgs)
-			if err != nil {
-				ec.Error(ctx, err)
-				return nil
-			}
-			n := next
-			next = func(ctx context.Context) (any, error) {
-				if ec.Directives.CacheData == nil {
-					return nil, errors.New("directive cacheData is not implemented")
-				}
-				return ec.Directives.CacheData(ctx, obj, n, args["ttl"].(int), args["key"].(*string), args["fields"].([]string))
 			}
 		case "hasPermissions":
 			rawArgs := d.ArgumentMap(ec.Variables)
@@ -5669,6 +5706,14 @@ func (ec *executionContext) field_Mutation_generateDirectAccessToken_args(ctx co
 		return nil, err
 	}
 	args["expiresAt"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "scopes",
+		func(ctx context.Context, v any) ([]models.DirectAccessTokenScope, error) {
+			return ec.unmarshalODirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["scopes"] = arg3
 	return args, nil
 }
 
@@ -7995,6 +8040,31 @@ func (ec *executionContext) fieldContext_AuthSession_grantedAudience(_ context.C
 	return graphql.NewScalarFieldContext("AuthSession", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _AuthSession_accessToken(ctx context.Context, field graphql.CollectedField, obj *models.AuthSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthSession_accessToken(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AccessToken, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthSession_accessToken(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthSession", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _AuthSession_accessTokenExpiresAt(ctx context.Context, field graphql.CollectedField, obj *models.AuthSession) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -8311,6 +8381,31 @@ func (ec *executionContext) _DirectAccessToken_accountID(ctx context.Context, fi
 }
 func (ec *executionContext) fieldContext_DirectAccessToken_accountID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DirectAccessToken", field, false, false, errors.New("field of type ID64 does not have child fields"))
+}
+
+func (ec *executionContext) _DirectAccessToken_scopes(ctx context.Context, field graphql.CollectedField, obj *models.DirectAccessToken) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DirectAccessToken_scopes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Scopes, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v []models.DirectAccessTokenScope) graphql.Marshaler {
+			return ec.marshalNDirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DirectAccessToken_scopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DirectAccessToken", field, false, false, errors.New("field of type DirectAccessTokenScope does not have child fields"))
 }
 
 func (ec *executionContext) _DirectAccessToken_createdAt(ctx context.Context, field graphql.CollectedField, obj *models.DirectAccessToken) (ret graphql.Marshaler) {
@@ -9971,7 +10066,7 @@ func (ec *executionContext) _Mutation_generateDirectAccessToken(ctx context.Cont
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().GenerateDirectAccessToken(ctx, fc.Args["userID"].(*uint64), fc.Args["description"].(string), fc.Args["expiresAt"].(*time.Time))
+			return ec.Resolvers.Mutation().GenerateDirectAccessToken(ctx, fc.Args["userID"].(*uint64), fc.Args["description"].(string), fc.Args["expiresAt"].(*time.Time), fc.Args["scopes"].([]models.DirectAccessTokenScope))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -14082,6 +14177,31 @@ func (ec *executionContext) _SessionToken_roles(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_SessionToken_roles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SessionToken", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _SessionToken_scopes(ctx context.Context, field graphql.CollectedField, obj *models.SessionToken) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionToken_scopes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Scopes, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v []models.DirectAccessTokenScope) graphql.Marshaler {
+			return ec.marshalODirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionToken_scopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionToken", field, false, false, errors.New("field of type DirectAccessTokenScope does not have child fields"))
 }
 
 func (ec *executionContext) _SocialAccount_ID(ctx context.Context, field graphql.CollectedField, obj *models.SocialAccount) (ret graphql.Marshaler) {
@@ -19284,6 +19404,11 @@ func (ec *executionContext) _AuthSession(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "accessToken":
+			out.Values[i] = ec._AuthSession_accessToken(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "accessTokenExpiresAt":
 			out.Values[i] = ec._AuthSession_accessTokenExpiresAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -19407,6 +19532,11 @@ func (ec *executionContext) _DirectAccessToken(ctx context.Context, sel ast.Sele
 			}
 		case "accountID":
 			out.Values[i] = ec._DirectAccessToken_accountID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scopes":
+			out.Values[i] = ec._DirectAccessToken_scopes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -21295,6 +21425,11 @@ func (ec *executionContext) _SessionToken(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "scopes":
+			out.Values[i] = ec._SessionToken_scopes(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -22328,6 +22463,46 @@ func (ec *executionContext) unmarshalNDirectAccessTokenListOrder2ᚖgithubᚗcom
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNDirectAccessTokenScope2githubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScope(ctx context.Context, v any) (models.DirectAccessTokenScope, error) {
+	var res models.DirectAccessTokenScope
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDirectAccessTokenScope2githubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScope(ctx context.Context, sel ast.SelectionSet, v models.DirectAccessTokenScope) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNDirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx context.Context, v any) ([]models.DirectAccessTokenScope, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]models.DirectAccessTokenScope, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNDirectAccessTokenScope2githubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScope(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNDirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx context.Context, sel ast.SelectionSet, v []models.DirectAccessTokenScope) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDirectAccessTokenScope2githubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScope(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalNFloat2float64(ctx context.Context, v any) (float64, error) {
 	res, err := graphql.UnmarshalFloatContext(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -23215,6 +23390,42 @@ func (ec *executionContext) marshalODirectAccessTokenPayload2ᚖgithubᚗcomᚋg
 		return graphql.Null
 	}
 	return ec._DirectAccessTokenPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalODirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx context.Context, v any) ([]models.DirectAccessTokenScope, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]models.DirectAccessTokenScope, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNDirectAccessTokenScope2githubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScope(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalODirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx context.Context, sel ast.SelectionSet, v []models.DirectAccessTokenScope) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDirectAccessTokenScope2githubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScope(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalOHistoryAction2ᚕᚖgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐHistoryActionᚄ(ctx context.Context, sel ast.SelectionSet, v []*models.HistoryAction) graphql.Marshaler {

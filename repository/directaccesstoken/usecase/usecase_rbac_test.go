@@ -90,7 +90,7 @@ func TestGenerateForAnotherUserWithRealRoles(t *testing.T) {
 
 	for _, permission := range []string{"directaccesstoken.create.owner", "directaccesstoken.create.all", "*", "*.*.{account|owner}"} {
 		repository := &recordingRepository{}
-		_, err := New(repository).Generate(realRoleContext(t, permission), otherUserID, sessionAccountID, "", expiry())
+		_, err := New(repository).Generate(realRoleContext(t, permission), otherUserID, sessionAccountID, "", expiry(), nil)
 		if !errors.Is(err, ErrTokenForAnotherUser) {
 			t.Fatalf("%s: err = %v, want %v", permission, err, ErrTokenForAnotherUser)
 		}
@@ -113,7 +113,7 @@ func TestGenerateForAnotherUserAsAccountAdmin(t *testing.T) {
 	ctx = session.WithAuthorizerCode(ctx, "jwt")
 
 	repository := &recordingRepository{}
-	_, err := New(repository).Generate(ctx, otherUserID, sessionAccountID, "", expiry())
+	_, err := New(repository).Generate(ctx, otherUserID, sessionAccountID, "", expiry(), nil)
 	if !errors.Is(err, ErrTokenForAnotherUser) {
 		t.Fatalf("account admin: err = %v, want %v", err, ErrTokenForAnotherUser)
 	}
@@ -122,7 +122,7 @@ func TestGenerateForAnotherUserAsAccountAdmin(t *testing.T) {
 	}
 
 	repository = &recordingRepository{}
-	if _, err := New(repository).Generate(ctx, 0, sessionAccountID, "", expiry()); err != nil {
+	if _, err := New(repository).Generate(ctx, 0, sessionAccountID, "", expiry(), nil); err != nil {
 		t.Fatalf("account admin own key: %v", err)
 	}
 	if repository.generatedUser == nil || *repository.generatedUser != sessionUserID {

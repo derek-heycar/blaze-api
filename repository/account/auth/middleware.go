@@ -22,6 +22,7 @@ func Middleware[TUser userpkg.Model, TAccount account.Model](
 	authWrap := auth.NewAuthorizeWrapper(authorizers...)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(session.WithCredentialScopeHolder(r.Context()))
 		ctx := r.Context()
 
 		authorizerCode, token, user, acc, err := authWrap.AuthorizeWithCode(w, r)

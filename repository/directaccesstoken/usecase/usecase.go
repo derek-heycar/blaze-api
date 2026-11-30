@@ -79,7 +79,7 @@ func (u *Usecase) Count(ctx context.Context, opts ...directaccesstoken.QOption) 
 
 // Generate creates a new direct access token.
 // The token always belongs to the session user; userID is accepted only when it is 0 or the session user.
-func (u *Usecase) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time) (*models.DirectAccessToken, error) {
+func (u *Usecase) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time, scopes []string) (*models.DirectAccessToken, error) {
 	if err := session.DenyDirectTokenSession(ctx); err != nil {
 		return nil, err
 	}
@@ -93,13 +93,17 @@ func (u *Usecase) Generate(ctx context.Context, userID, accountID uint64, descri
 	if userID != sessionUserID {
 		return nil, ErrTokenForAnotherUser
 	}
+	normalizedScopes, err := directaccesstoken.NormalizeScopes(scopes)
+	if err != nil {
+		return nil, err
+	}
 	if !acl.HaveAccessCreate(ctx, &models.DirectAccessToken{
 		UserID:    sql.Null[uint64]{V: userID, Valid: true},
 		AccountID: accountID,
 	}) {
 		return nil, fmt.Errorf("%s: %w", "generate access token", acl.ErrNoPermissions)
 	}
-	return u.repo.Generate(ctx, userID, accountID, description, expiresAt)
+	return u.repo.Generate(ctx, userID, accountID, description, expiresAt, normalizedScopes)
 }
 
 // Revoke revokes direct access tokens matching the filter criteria.

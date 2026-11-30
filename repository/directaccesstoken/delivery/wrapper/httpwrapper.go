@@ -144,6 +144,8 @@ func httpWrapper[TUser user.Model, TAccount account.Model](
 
 		ctx = session.WithUserAccount(ctx, userObj, acc)
 		ctx = session.WithAuthorizerCode(ctx, session.AuthorizerCodeDirectToken)
+		ctx = session.WithCredentialScopeHolder(ctx)
+		session.SetCredentialScopes(ctx, tokenObj.Scopes)
 		h.ServeHTTP(w, r.WithContext(session.WithToken(ctx, token)))
 	})
 }

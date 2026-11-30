@@ -57,14 +57,14 @@ func TestTokenValuesStayOutOfTheSQLLog(t *testing.T) {
 	}
 	err = connection.Exec(`CREATE TABLE direct_access_tokens (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT, description TEXT,
-		user_id INTEGER, account_id INTEGER, created_at DATETIME, expires_at DATETIME)`).Error
+		user_id INTEGER, account_id INTEGER, scopes TEXT, created_at DATETIME, expires_at DATETIME)`).Error
 	if err != nil {
 		t.Fatalf("create table: %v", err)
 	}
 	ctx := database.WithDatabase(context.Background(), connection, connection)
 	repository := NewDirectAccessTokenRepository()
 
-	generated, err := repository.Generate(ctx, 7, 9, "test", time.Now().Add(time.Hour))
+	generated, err := repository.Generate(ctx, 7, 9, "test", time.Now().Add(time.Hour), []string{"read"})
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}

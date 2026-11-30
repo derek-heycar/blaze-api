@@ -70,6 +70,10 @@ type SessionToken {
   expiresAt: Time!
   isAdmin: Boolean!
   roles: [String!]
+  """
+  Scopes of the API key that authenticated the session. Null for a login token.
+  """
+  scopes: [DirectAccessTokenScope!]
 }
 
 ###############################################################################

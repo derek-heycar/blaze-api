@@ -1,9 +1,20 @@
+"""
+What a session authenticated by the token may do.
+READ: queries; every token has it. WRITE: create, update and filter mutations. RUN_PAUSE: run and pause mutations.
+"""
+enum DirectAccessTokenScope {
+  READ
+  WRITE
+  RUN_PAUSE
+}
+
 type DirectAccessToken {
   ID: ID64!
   token: String!
   description: String!
   userID: ID64
   accountID: ID64!
+  scopes: [DirectAccessTokenScope!]!
   createdAt: Time!
   expiresAt: Time!
 }
@@ -104,6 +115,10 @@ extend type Mutation {
     userID: ID64 = null
     description: String! = ""
     expiresAt: Time = null
+    """
+    Scopes of the new token. Omit for every scope. READ is always added.
+    """
+    scopes: [DirectAccessTokenScope!] = null
   ): DirectAccessTokenPayload
     @hasPermissions(permissions: ["directaccesstoken.create.*"])
 

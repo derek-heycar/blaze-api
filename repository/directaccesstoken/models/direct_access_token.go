@@ -3,6 +3,8 @@ package models
 import (
 	"database/sql"
 	"time"
+
+	"github.com/geniusrabbit/gosql/v2"
 )
 
 // DirectAccessToken represents a direct access token entity.
@@ -12,6 +14,8 @@ type DirectAccessToken struct {
 	Description string           `json:"description"`
 	UserID      sql.Null[uint64] `json:"user_id"`
 	AccountID   uint64           `json:"account_id"`
+
+	Scopes gosql.NullableStringArray `json:"scopes" gorm:"type:text[]"`
 
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
