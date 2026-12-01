@@ -9,13 +9,22 @@ enum DirectAccessTokenScope {
 
 type DirectAccessToken {
   ID: ID64!
+  """
+  The full value only in the answer of generateDirectAccessToken; elsewhere masked as "…" and the last 4 characters.
+  """
   token: String!
+  """
+  The token name.
+  """
   description: String!
   userID: ID64
   accountID: ID64!
   scopes: [DirectAccessTokenScope!]!
   createdAt: Time!
-  expiresAt: Time!
+  """
+  null: the token never expires.
+  """
+  expiresAt: Time
 }
 
 type DirectAccessTokenConnection {
@@ -56,8 +65,18 @@ input DirectAccessTokenListFilter {
   token: [String!]
   userID: [ID64!]
   accountID: [ID64!]
+  """
+  A token without expiration is later than any date.
+  """
   minExpiresAt: Time
+  """
+  A token without expiration is later than any date, so it is never in this range.
+  """
   maxExpiresAt: Time
+  """
+  true: tokens that work now (not expired and not revoked), by server time. false: expired or revoked tokens.
+  """
+  active: Boolean
 }
 
 input DirectAccessTokenListOrder {
@@ -112,8 +131,18 @@ extend type Mutation {
     The token always belongs to the session user.
     """
     userID: ID64 = null
+    """
+    The token name. Trimmed; at most 100 characters.
+    """
     description: String! = ""
+    """
+    null: 30 days from now.
+    """
     expiresAt: Time = null
+    """
+    true: the token never expires. Cannot be combined with expiresAt.
+    """
+    noExpiration: Boolean! = false
     """
     Scopes of the new token. null or [] gives [READ]; READ is always added.
     """

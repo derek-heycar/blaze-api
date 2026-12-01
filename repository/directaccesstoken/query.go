@@ -20,8 +20,9 @@ type Filter struct {
 	Token        []string  // Filter by token strings
 	UserID       []uint64  // Filter by user IDs
 	AccountID    []uint64  // Filter by account IDs
-	MinExpiresAt time.Time // Minimum expiration time
-	MaxExpiresAt time.Time // Maximum expiration time
+	MinExpiresAt time.Time // Minimum expiration time; a token without expiration is later than any date
+	MaxExpiresAt time.Time // Maximum expiration time; a token without expiration is later than any date
+	Active       *bool     // true: tokens that work now; false: expired or revoked tokens
 }
 
 // PrepareQuery applies filter conditions to a GORM query
@@ -42,10 +43,17 @@ func (fl *Filter) PrepareQuery(query *gorm.DB) *gorm.DB {
 		query = query.Where(`account_id IN (?)`, fl.AccountID)
 	}
 	if !fl.MinExpiresAt.IsZero() {
-		query = query.Where(`expires_at >= ?`, fl.MinExpiresAt)
+		query = query.Where(`(expires_at IS NULL OR expires_at >= ?)`, fl.MinExpiresAt)
 	}
 	if !fl.MaxExpiresAt.IsZero() {
 		query = query.Where(`expires_at <= ?`, fl.MaxExpiresAt)
+	}
+	if fl.Active != nil {
+		if *fl.Active {
+			query = query.Where(`(expires_at IS NULL OR expires_at > ?)`, time.Now())
+		} else {
+			query = query.Where(`expires_at <= ?`, time.Now())
+		}
 	}
 	return query
 }

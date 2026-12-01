@@ -2,8 +2,8 @@ package graphql
 
 import (
 	"context"
-	"fmt"
-	"strings"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/demdxx/gocast/v2"
@@ -15,6 +15,17 @@ import (
 	datokenrepo "github.com/geniusrabbit/blaze-api/repository/directaccesstoken/repository"
 	datokenusecase "github.com/geniusrabbit/blaze-api/repository/directaccesstoken/usecase"
 	"github.com/geniusrabbit/blaze-api/server/graphql/models"
+)
+
+const (
+	defaultTokenLifetime    = 30 * 24 * time.Hour
+	maskPrefix              = "…"
+	maskedVisibleCharacters = 4
+)
+
+var (
+	errExpiryCombined = errors.New("expiresAt and noExpiration cannot be combined")
+	errExpiryInPast   = errors.New("expiresAt should be in future")
 )
 
 // QueryResolver handles GraphQL queries for direct access tokens.
@@ -33,31 +44,19 @@ func NewDefaultQueryResolver() *QueryResolver {
 }
 
 // Generate creates a new direct access token with the specified parameters.
-func (r *QueryResolver) Generate(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, scopes []models.DirectAccessTokenScope) (*models.DirectAccessTokenPayload, error) {
+func (r *QueryResolver) Generate(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, noExpiration bool, scopes []models.DirectAccessTokenScope) (*models.DirectAccessTokenPayload, error) {
 	if err := session.DenyDirectTokenSession(ctx); err != nil {
 		return nil, err
 	}
-	// Initialize expiration time if nil
-	if expiresAt == nil {
-		expiresAt = &time.Time{}
+	tokenExpiresAt, err := generatedTokenExpiry(expiresAt, noExpiration)
+	if err != nil {
+		return nil, err
 	}
-
-	// Set default expiration to 30 days if zero
-	if expiresAt.IsZero() {
-		*expiresAt = time.Now().Add(time.Hour * 24 * 30)
-	}
-
-	// Validate expiration is in the future
-	if expiresAt.Before(time.Now()) {
-		return nil, fmt.Errorf("expiresAt should be in future")
-	}
-
-	// Generate token using the usecase
 	token, err := r.uc.Generate(ctx,
 		gocast.IfThenExec(userID != nil, func() uint64 { return *userID }, func() uint64 { return 0 }),
 		session.AccountID(ctx),
 		description,
-		*expiresAt,
+		tokenExpiresAt,
 		ScopesFromGraphQL(scopes),
 	)
 	if err != nil {
@@ -110,11 +109,33 @@ func (r *QueryResolver) List(ctx context.Context, filter *models.DirectAccessTok
 	return NewDirectAccessTokenConnection(ctx, r.uc, filter, order, page, maskTokenValue), nil
 }
 
+func generatedTokenExpiry(expiresAt *time.Time, noExpiration bool) (sql.Null[time.Time], error) {
+	switch {
+	case noExpiration && expiresAt != nil:
+		return sql.Null[time.Time]{}, errExpiryCombined
+	case noExpiration:
+		return sql.Null[time.Time]{}, nil
+	case expiresAt == nil || expiresAt.IsZero():
+		return sql.Null[time.Time]{V: time.Now().Add(defaultTokenLifetime), Valid: true}, nil
+	case expiresAt.Before(time.Now()):
+		return sql.Null[time.Time]{}, errExpiryInPast
+	}
+	return sql.Null[time.Time]{V: *expiresAt, Valid: true}, nil
+}
+
 func maskTokenValue(token *datModels.DirectAccessToken) *datModels.DirectAccessToken {
 	if token == nil {
 		return nil
 	}
 	masked := *token
-	masked.Token = strings.Repeat("*", len(token.Token))
+	masked.Token = maskedValue(token.Token)
 	return &masked
+}
+
+func maskedValue(value string) string {
+	characters := []rune(value)
+	if len(characters) <= maskedVisibleCharacters {
+		return maskPrefix
+	}
+	return maskPrefix + string(characters[len(characters)-maskedVisibleCharacters:])
 }

@@ -17,8 +17,8 @@ type DirectAccessToken struct {
 
 	Scopes gosql.NullableStringArray `json:"scopes" gorm:"type:text[]"`
 
-	CreatedAt time.Time `json:"created_at"`
-	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time           `json:"created_at"`
+	ExpiresAt sql.Null[time.Time] `json:"expires_at"`
 }
 
 // TableName specifies the database table name for DirectAccessToken.

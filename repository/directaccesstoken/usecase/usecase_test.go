@@ -106,7 +106,7 @@ func (repository *recordingRepository) Count(_ context.Context, opts ...directac
 	repository.listOptions = opts
 	return 0, nil
 }
-func (repository *recordingRepository) Generate(_ context.Context, userID, accountID uint64, _ string, expiresAt time.Time, scopes []string) (*models.DirectAccessToken, error) {
+func (repository *recordingRepository) Generate(_ context.Context, userID, accountID uint64, _ string, expiresAt sql.Null[time.Time], scopes []string) (*models.DirectAccessToken, error) {
 	repository.generatedUser = &userID
 	repository.generatedScope = scopes
 	return &models.DirectAccessToken{ID: 1, UserID: sql.Null[uint64]{V: userID, Valid: userID > 0}, AccountID: accountID, ExpiresAt: expiresAt}, nil
@@ -138,7 +138,9 @@ func hasScope(opts []directaccesstoken.QOption, accountID, userID uint64) bool {
 	return false
 }
 
-func expiry() time.Time { return time.Now().Add(time.Hour) }
+func expiry() sql.Null[time.Time] {
+	return sql.Null[time.Time]{V: time.Now().Add(time.Hour), Valid: true}
+}
 
 func TestDirectTokenSessionCannotUseTokenUsecase(t *testing.T) {
 	t.Parallel()
@@ -367,5 +369,36 @@ func TestGenerateRejectsInvalidScopes(t *testing.T) {
 		if repository.generatedUser != nil {
 			t.Fatalf("scopes %v: repository was called", requested)
 		}
+	}
+}
+
+type descriptionRecordingRepository struct {
+	recordingRepository
+	description string
+}
+
+func (repository *descriptionRecordingRepository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt sql.Null[time.Time], scopes []string) (*models.DirectAccessToken, error) {
+	repository.description = description
+	return repository.recordingRepository.Generate(ctx, userID, accountID, description, expiresAt, scopes)
+}
+
+func TestGenerateDescription(t *testing.T) {
+	t.Parallel()
+
+	repository := &descriptionRecordingRepository{}
+	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "  read test  ", expiry(), nil); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if repository.description != "read test" {
+		t.Fatalf("stored description = %q, want it trimmed", repository.description)
+	}
+
+	longest := strings.Repeat("я", MaxDescriptionLength)
+	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, longest, expiry(), nil); err != nil {
+		t.Fatalf("a name of %d characters: %v", MaxDescriptionLength, err)
+	}
+	_, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, longest+"я", expiry(), nil)
+	if !errors.Is(err, ErrDescriptionTooLong) || err.Error() != "description is too long, at most 100 characters" {
+		t.Fatalf("a name of %d characters: err = %v", MaxDescriptionLength+1, err)
 	}
 }

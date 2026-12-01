@@ -11,6 +11,7 @@ package mocks
 
 import (
 	context "context"
+	sql "database/sql"
 	reflect "reflect"
 	time "time"
 
@@ -83,7 +84,7 @@ func (mr *MockRepositoryMockRecorder) FetchList(ctx any, opts ...any) *gomock.Ca
 }
 
 // Generate mocks base method.
-func (m *MockRepository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time, scopes []string) (*directaccesstoken.DirectAccessToken, error) {
+func (m *MockRepository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt sql.Null[time.Time], scopes []string) (*directaccesstoken.DirectAccessToken, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Generate", ctx, userID, accountID, description, expiresAt, scopes)
 	ret0, _ := ret[0].(*directaccesstoken.DirectAccessToken)

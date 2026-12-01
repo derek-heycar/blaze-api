@@ -23,22 +23,22 @@ func NewDirectAccessTokenRepository() *Repository {
 	return &Repository{}
 }
 
-// Get retrieves a non-expired direct access token by ID.
+// Get retrieves a direct access token by ID that has not expired; a token without expiration never expires.
 func (r *Repository) Get(ctx context.Context, id uint64) (*models.DirectAccessToken, error) {
 	object := new(models.DirectAccessToken)
 	err := withoutStatementLog(r.Slave(ctx)).Model(object).
-		First(object, "id=? AND expires_at>?", id, time.Now()).Error
+		First(object, "id=? AND (expires_at IS NULL OR expires_at>?)", id, time.Now()).Error
 	if err != nil {
 		return nil, err
 	}
 	return object, nil
 }
 
-// GetByToken retrieves a non-expired direct access token by its token value.
+// GetByToken retrieves a direct access token by its value that has not expired; a token without expiration never expires.
 func (r *Repository) GetByToken(ctx context.Context, token string) (*models.DirectAccessToken, error) {
 	object := new(models.DirectAccessToken)
 	err := withoutStatementLog(r.Slave(ctx)).Model(object).
-		First(object, "token=? AND expires_at>?", token, time.Now()).Error
+		First(object, "token=? AND (expires_at IS NULL OR expires_at>?)", token, time.Now()).Error
 	if err != nil {
 		return nil, err
 	}
@@ -69,8 +69,8 @@ func (r *Repository) Count(ctx context.Context, opts ...directaccesstoken.QOptio
 	return count, nil
 }
 
-// Generate creates and stores a new direct access token with the specified parameters.
-func (r *Repository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time, scopes []string) (*models.DirectAccessToken, error) {
+// Generate creates and stores a new direct access token. An invalid expiresAt stores a token without expiration.
+func (r *Repository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt sql.Null[time.Time], scopes []string) (*models.DirectAccessToken, error) {
 	token, err := directaccesstoken.GenerateToken(32)
 	if err != nil {
 		return nil, err

@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"errors"
 
@@ -19,7 +21,12 @@ var (
 	ErrTokenForAnotherUser = errors.New("an access token can be generated only for the session user")
 	// ErrTokenWithoutUser is returned when a token is generated outside a user session.
 	ErrTokenWithoutUser = errors.New("an access token must belong to a user")
+	// ErrDescriptionTooLong is returned when the token name is longer than MaxDescriptionLength characters.
+	ErrDescriptionTooLong = fmt.Errorf("description is too long, at most %d characters", MaxDescriptionLength)
 )
+
+// MaxDescriptionLength is the longest token name, in characters, after trimming.
+const MaxDescriptionLength = 100
 
 type tokenScope int
 
@@ -79,9 +86,14 @@ func (u *Usecase) Count(ctx context.Context, opts ...directaccesstoken.QOption) 
 
 // Generate creates a new direct access token.
 // The token always belongs to the session user; userID is accepted only when it is 0 or the session user.
-func (u *Usecase) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time, scopes []string) (*models.DirectAccessToken, error) {
+// The description is trimmed. An invalid expiresAt gives a token without expiration.
+func (u *Usecase) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt sql.Null[time.Time], scopes []string) (*models.DirectAccessToken, error) {
 	if err := session.DenyDirectTokenSession(ctx); err != nil {
 		return nil, err
+	}
+	description = strings.TrimSpace(description)
+	if utf8.RuneCountInString(description) > MaxDescriptionLength {
+		return nil, ErrDescriptionTooLong
 	}
 	sessionUserID := session.UserID(ctx)
 	if sessionUserID == 0 {

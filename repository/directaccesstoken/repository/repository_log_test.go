@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"sync"
 	"testing"
@@ -64,7 +65,7 @@ func TestTokenValuesStayOutOfTheSQLLog(t *testing.T) {
 	ctx := database.WithDatabase(context.Background(), connection, connection)
 	repository := NewDirectAccessTokenRepository()
 
-	generated, err := repository.Generate(ctx, 7, 9, "test", time.Now().Add(time.Hour), []string{"read"})
+	generated, err := repository.Generate(ctx, 7, 9, "test", sql.Null[time.Time]{V: time.Now().Add(time.Hour), Valid: true}, []string{"read"})
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}

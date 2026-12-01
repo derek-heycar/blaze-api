@@ -23,7 +23,7 @@ func FromDirectAccessToken(token *directaccesstoken.DirectAccessToken) *gqlmodel
 		Scopes:      ScopesToGraphQL(token.Scopes),
 		Description: token.Description,
 		CreatedAt:   token.CreatedAt,
-		ExpiresAt:   token.ExpiresAt,
+		ExpiresAt:   gocast.IfThen(token.ExpiresAt.Valid, &token.ExpiresAt.V, nil),
 	}
 }
 
@@ -44,6 +44,7 @@ func FromFilterGraphQL(fl *gqlmodels.DirectAccessTokenListFilter) *directaccesst
 			func() time.Time { return *fl.MinExpiresAt }, func() time.Time { return time.Time{} }),
 		MaxExpiresAt: gocast.IfThenExec(fl.MaxExpiresAt != nil,
 			func() time.Time { return *fl.MaxExpiresAt }, func() time.Time { return time.Time{} }),
+		Active: fl.Active,
 	}
 }
 

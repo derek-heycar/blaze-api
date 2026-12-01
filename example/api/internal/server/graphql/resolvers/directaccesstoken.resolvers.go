@@ -14,8 +14,8 @@ import (
 )
 
 // GenerateDirectAccessToken is the resolver for the generateDirectAccessToken field.
-func (r *mutationResolver) GenerateDirectAccessToken(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, scopes []basemodels.DirectAccessTokenScope) (*basemodels.DirectAccessTokenPayload, error) {
-	return r.directaccesstoken.Generate(ctx, userID, description, expiresAt, scopes)
+func (r *mutationResolver) GenerateDirectAccessToken(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, noExpiration bool, scopes []basemodels.DirectAccessTokenScope) (*basemodels.DirectAccessTokenPayload, error) {
+	return r.directaccesstoken.Generate(ctx, userID, description, expiresAt, noExpiration, scopes)
 }
 
 // RevokeDirectAccessToken is the resolver for the revokeDirectAccessToken field.

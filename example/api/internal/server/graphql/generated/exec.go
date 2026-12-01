@@ -218,7 +218,7 @@ type ComplexityRoot struct {
 		DeleteAuthSession         func(childComplexity int, id uint64) int
 		DeleteRole                func(childComplexity int, id uint64, msg *string) int
 		DisconnectSocialAccount   func(childComplexity int, id uint64) int
-		GenerateDirectAccessToken func(childComplexity int, userID *uint64, description string, expiresAt *time.Time, scopes []models.DirectAccessTokenScope) int
+		GenerateDirectAccessToken func(childComplexity int, userID *uint64, description string, expiresAt *time.Time, noExpiration bool, scopes []models.DirectAccessTokenScope) int
 		InviteAccountMember       func(childComplexity int, accountID uint64, member models.InviteMemberInput) int
 		Login                     func(childComplexity int, email string, password string, accountID *uint64) int
 		Logout                    func(childComplexity int) int
@@ -428,7 +428,7 @@ type MutationResolver interface {
 	UpdateAuthClient(ctx context.Context, id string, input models.AuthClientUpdateInput) (*models.AuthClientPayload, error)
 	DeleteAuthClient(ctx context.Context, id string, msg *string) (*models.AuthClientPayload, error)
 	DeleteAuthSession(ctx context.Context, id uint64) (*models.AuthSession, error)
-	GenerateDirectAccessToken(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, scopes []models.DirectAccessTokenScope) (*models.DirectAccessTokenPayload, error)
+	GenerateDirectAccessToken(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, noExpiration bool, scopes []models.DirectAccessTokenScope) (*models.DirectAccessTokenPayload, error)
 	RevokeDirectAccessToken(ctx context.Context, filter models.DirectAccessTokenListFilter) (*models.StatusResponse, error)
 	SetOption(ctx context.Context, name string, value *types.NullableJSON, typeArg models.OptionType, targetID uint64) (*models.OptionPayload, error)
 	CreateRole(ctx context.Context, input models.RBACRoleInput) (*models.RBACRolePayload, error)
@@ -1282,7 +1282,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.GenerateDirectAccessToken(childComplexity, args["userID"].(*uint64), args["description"].(string), args["expiresAt"].(*time.Time), args["scopes"].([]models.DirectAccessTokenScope)), true
+		return e.ComplexityRoot.Mutation.GenerateDirectAccessToken(childComplexity, args["userID"].(*uint64), args["description"].(string), args["expiresAt"].(*time.Time), args["noExpiration"].(bool), args["scopes"].([]models.DirectAccessTokenScope)), true
 	case "Mutation.inviteAccountMember":
 		if e.ComplexityRoot.Mutation.InviteAccountMember == nil {
 			break
@@ -3342,13 +3342,22 @@ enum DirectAccessTokenScope {
 
 type DirectAccessToken {
   ID: ID64!
+  """
+  The full value only in the answer of generateDirectAccessToken; elsewhere masked as "…" and the last 4 characters.
+  """
   token: String!
+  """
+  The token name.
+  """
   description: String!
   userID: ID64
   accountID: ID64!
   scopes: [DirectAccessTokenScope!]!
   createdAt: Time!
-  expiresAt: Time!
+  """
+  null: the token never expires.
+  """
+  expiresAt: Time
 }
 
 type DirectAccessTokenConnection {
@@ -3389,8 +3398,18 @@ input DirectAccessTokenListFilter {
   token: [String!]
   userID: [ID64!]
   accountID: [ID64!]
+  """
+  A token without expiration is later than any date.
+  """
   minExpiresAt: Time
+  """
+  A token without expiration is later than any date, so it is never in this range.
+  """
   maxExpiresAt: Time
+  """
+  true: tokens that work now (not expired and not revoked), by server time. false: expired or revoked tokens.
+  """
+  active: Boolean
 }
 
 input DirectAccessTokenListOrder {
@@ -3445,8 +3464,18 @@ extend type Mutation {
     The token always belongs to the session user.
     """
     userID: ID64 = null
+    """
+    The token name. Trimmed; at most 100 characters.
+    """
     description: String! = ""
+    """
+    null: 30 days from now.
+    """
     expiresAt: Time = null
+    """
+    true: the token never expires. Cannot be combined with expiresAt.
+    """
+    noExpiration: Boolean! = false
     """
     Scopes of the new token. null or [] gives [READ]; READ is always added.
     """
@@ -5705,14 +5734,22 @@ func (ec *executionContext) field_Mutation_generateDirectAccessToken_args(ctx co
 		return nil, err
 	}
 	args["expiresAt"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "scopes",
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "noExpiration",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["noExpiration"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "scopes",
 		func(ctx context.Context, v any) ([]models.DirectAccessTokenScope, error) {
 			return ec.unmarshalODirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["scopes"] = arg3
+	args["scopes"] = arg4
 	return args, nil
 }
 
@@ -8446,11 +8483,11 @@ func (ec *executionContext) _DirectAccessToken_expiresAt(ctx context.Context, fi
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			return ec._fieldMiddleware(ctx, obj, next)
 		},
-		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
-			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_DirectAccessToken_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -10065,7 +10102,7 @@ func (ec *executionContext) _Mutation_generateDirectAccessToken(ctx context.Cont
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().GenerateDirectAccessToken(ctx, fc.Args["userID"].(*uint64), fc.Args["description"].(string), fc.Args["expiresAt"].(*time.Time), fc.Args["scopes"].([]models.DirectAccessTokenScope))
+			return ec.Resolvers.Mutation().GenerateDirectAccessToken(ctx, fc.Args["userID"].(*uint64), fc.Args["description"].(string), fc.Args["expiresAt"].(*time.Time), fc.Args["noExpiration"].(bool), fc.Args["scopes"].([]models.DirectAccessTokenScope))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -17746,7 +17783,7 @@ func (ec *executionContext) unmarshalInputDirectAccessTokenListFilter(ctx contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"ID", "token", "userID", "accountID", "minExpiresAt", "maxExpiresAt"}
+	fieldsInOrder := [...]string{"ID", "token", "userID", "accountID", "minExpiresAt", "maxExpiresAt", "active"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -17795,6 +17832,13 @@ func (ec *executionContext) unmarshalInputDirectAccessTokenListFilter(ctx contex
 				return it, err
 			}
 			it.MaxExpiresAt = data
+		case "active":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("active"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Active = data
 		}
 	}
 	return it, nil
@@ -19546,7 +19590,7 @@ func (ec *executionContext) _DirectAccessToken(ctx context.Context, sel ast.Sele
 			}
 		case "expiresAt":
 			out.Values[i] = ec._DirectAccessToken_expiresAt(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:

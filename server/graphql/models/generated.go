@@ -186,23 +186,30 @@ type AuthSessionListOrder struct {
 }
 
 type DirectAccessToken struct {
-	ID          uint64                   `json:"ID"`
-	Token       string                   `json:"token"`
+	ID uint64 `json:"ID"`
+	// The full value only in the answer of generateDirectAccessToken; elsewhere masked as "…" and the last 4 characters.
+	Token string `json:"token"`
+	// The token name.
 	Description string                   `json:"description"`
 	UserID      *uint64                  `json:"userID,omitempty"`
 	AccountID   uint64                   `json:"accountID"`
 	Scopes      []DirectAccessTokenScope `json:"scopes"`
 	CreatedAt   time.Time                `json:"createdAt"`
-	ExpiresAt   time.Time                `json:"expiresAt"`
+	// null: the token never expires.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 }
 
 type DirectAccessTokenListFilter struct {
-	ID           []uint64   `json:"ID,omitempty"`
-	Token        []string   `json:"token,omitempty"`
-	UserID       []uint64   `json:"userID,omitempty"`
-	AccountID    []uint64   `json:"accountID,omitempty"`
+	ID        []uint64 `json:"ID,omitempty"`
+	Token     []string `json:"token,omitempty"`
+	UserID    []uint64 `json:"userID,omitempty"`
+	AccountID []uint64 `json:"accountID,omitempty"`
+	// A token without expiration is later than any date.
 	MinExpiresAt *time.Time `json:"minExpiresAt,omitempty"`
+	// A token without expiration is later than any date, so it is never in this range.
 	MaxExpiresAt *time.Time `json:"maxExpiresAt,omitempty"`
+	// true: tokens that work now (not expired and not revoked), by server time. false: expired or revoked tokens.
+	Active *bool `json:"active,omitempty"`
 }
 
 type DirectAccessTokenListOrder struct {
