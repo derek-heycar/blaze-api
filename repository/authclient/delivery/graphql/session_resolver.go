@@ -33,6 +33,9 @@ func NewDefaultSessionQueryResolver() *SessionQueryResolver {
 
 // AuthSession is the resolver for the authSession field.
 func (r *SessionQueryResolver) AuthSession(ctx context.Context, id uint64) (*gqlmodels.AuthSession, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	sess, err := r.sessions.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -50,6 +53,9 @@ func (r *SessionQueryResolver) ListAuthSessions(
 	order []*gqlmodels.AuthSessionListOrder,
 	page *gqlmodels.Page,
 ) (*AuthSessionConnection, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	return NewAuthSessionConnection(ctx, r.sessions, filter, order, page), nil
 }
 

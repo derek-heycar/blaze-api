@@ -77,6 +77,9 @@ func NewQueryResolverPassword[
 // checked here, as the password repository doesn't check access.
 func (r *QueryResolverPassword[TDomain, TGQLUser, TGQLUserInput, TGQLUserPayload, TGQLUserListFilter, TGQLUserListOrder]) CreateUser(ctx context.Context, input TGQLUserInput) (TGQLUserPayload, error) {
 	var zero TGQLUserPayload
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return zero, err
+	}
 	userObj := r.userFromInput(input)
 	if gocast.IsNil(userObj) {
 		return zero, errEmptyUserInput

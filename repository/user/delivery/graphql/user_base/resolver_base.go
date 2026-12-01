@@ -85,6 +85,9 @@ func (r *QueryResolverBase[TDomain, TGQLUser, TGQLUserCreateInput, TGQLUserUpdat
 // GetUser returns the GraphQL user by ID (nested field resolvers; not a payload wrapper).
 func (r *QueryResolverBase[TDomain, TGQLUser, TGQLUserCreateInput, TGQLUserUpdateInput, TGQLUserPayload, TGQLUserListFilter, TGQLUserListOrder]) GetUser(ctx context.Context, id uint64) (TGQLUser, error) {
 	var zero TGQLUser
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return zero, err
+	}
 	userObj, err := r.core.Get(ctx, id)
 	if err != nil {
 		return zero, err
@@ -160,6 +163,9 @@ func (r *QueryResolverBase[TDomain, TGQLUser, TGQLUserCreateInput, TGQLUserUpdat
 	order []TGQLUserListOrder,
 	page *gqlmodels.Page,
 ) (*graphql.UserConnection[TGQLUser], error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	return graphql.NewUserConnection(
 		ctx,
 		r.core,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/repository/user"
 	usergraphql "github.com/geniusrabbit/blaze-api/repository/user/delivery/graphql"
 )
@@ -59,6 +60,9 @@ func NewQueryResolverUsername[
 
 // UpdateUserUsername sets the username on an existing user and persists it.
 func (r *QueryResolverUsername[TDomain, TGQLUser, TGQLUserInput, TGQLUserPayload, TGQLUserListFilter, TGQLUserListOrder]) UpdateUserUsername(ctx context.Context, id uint64, input TGQLUserInput) error {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return err
+	}
 	userObj, err := r.core.Get(ctx, id)
 	if err != nil {
 		return err

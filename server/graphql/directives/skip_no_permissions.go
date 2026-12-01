@@ -22,7 +22,7 @@ func SkipNoPermissions(ctx context.Context, obj any, next graphql.Resolver, perm
 	for _, perm := range perms {
 		objName, permObj := objectByPermissionName(pm, perm)
 		newObj := ownedObject(ctx, permObj, user, account, objName)
-		if acl.RefusedToReadOnlyCredential(ctx, newObj, perm) || !account.CheckPermissions(ctx, newObj, perm) {
+		if acl.RefusedToKeySession(ctx, newObj, perm) || acl.RefusedToReadOnlyCredential(ctx, newObj, perm) || !account.CheckPermissions(ctx, newObj, perm) {
 			return nil, nil
 		}
 	}

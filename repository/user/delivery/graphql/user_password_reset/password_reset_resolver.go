@@ -8,6 +8,7 @@ import (
 
 	"github.com/geniusrabbit/blaze-api/pkg/acl"
 	"github.com/geniusrabbit/blaze-api/pkg/context/ctxlogger"
+	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/pkg/messanger"
 	"github.com/geniusrabbit/blaze-api/pkg/requestid"
 	"github.com/geniusrabbit/blaze-api/repository/user"
@@ -37,6 +38,9 @@ func NewPasswordResetQueryResolver[T user.AuthCapableModel](cfg PasswordResetQue
 
 // ResetUserPassword is the resolver for the resetUserPassword field.
 func (r *PasswordResetQueryResolver[T]) ResetUserPassword(ctx context.Context, email string) (*gqlmodels.StatusResponse, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	if !messanger.Get(ctx).IsEnabled() {
 		ctxlogger.Get(ctx).Error("Email service not configured")
 		return &gqlmodels.StatusResponse{
@@ -111,6 +115,9 @@ func (r *PasswordResetQueryResolver[T]) UpdateUserPassword(ctx context.Context, 
 
 // UpdateResetedUserPassword completes password reset with token.
 func (r *PasswordResetQueryResolver[T]) UpdateResetedUserPassword(ctx context.Context, token, email, password string) (*gqlmodels.StatusResponse, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	// Not access checked: the reset token is the authorization
 	userObj, err := r.email.GetByEmail(acl.WithNoPermCheck(ctx), email)
 	if errors.Is(err, acl.ErrNoPermissions) {

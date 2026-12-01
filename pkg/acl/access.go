@@ -38,7 +38,7 @@ func checkPermissions(ctx context.Context, obj any, permissions ...string) bool 
 	if IsNoPermCheck(ctx) {
 		return true
 	}
-	if RefusedToReadOnlyCredential(ctx, obj, permissions...) {
+	if RefusedToKeySession(ctx, obj, permissions...) || RefusedToReadOnlyCredential(ctx, obj, permissions...) {
 		return false
 	}
 	return session.Account(ctx).CheckPermissions(ctx, obj, permissions...)
@@ -110,7 +110,7 @@ func HasPermission(ctx context.Context, permissions ...string) bool {
 	if IsNoPermCheck(ctx) {
 		return true
 	}
-	if RefusedToReadOnlyCredential(ctx, nil, permissions...) {
+	if RefusedToKeySession(ctx, nil, permissions...) || RefusedToReadOnlyCredential(ctx, nil, permissions...) {
 		return false
 	}
 	return session.Account(ctx).HasPermission(permissions...)

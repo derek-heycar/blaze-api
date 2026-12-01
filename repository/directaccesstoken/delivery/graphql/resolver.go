@@ -104,6 +104,9 @@ func (r *QueryResolver) Get(ctx context.Context, id uint64) (*models.DirectAcces
 // List retrieves a paginated collection of direct access tokens with optional filtering and ordering.
 // Token values are masked: a value is returned only once, by Generate.
 func (r *QueryResolver) List(ctx context.Context, filter *models.DirectAccessTokenListFilter, order []*models.DirectAccessTokenListOrder, page *models.Page) (*DirectAccessTokenConnection, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	return NewDirectAccessTokenConnection(ctx, r.uc, filter, order, page, maskTokenValue), nil
 }
 

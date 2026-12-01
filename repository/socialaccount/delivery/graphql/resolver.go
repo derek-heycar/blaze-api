@@ -29,6 +29,9 @@ func NewDefaultQueryResolver() *QueryResolver {
 
 // Get retrieves a social account by ID.
 func (r *QueryResolver) Get(ctx context.Context, id uint64) (*gqlmodels.SocialAccountPayload, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	obj, err := r.accounts.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -46,6 +49,9 @@ func (r *QueryResolver) ListCurrent(
 	filter *gqlmodels.SocialAccountListFilter,
 	order []*gqlmodels.SocialAccountListOrder,
 ) (*SocialAccountConnection, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	if filter == nil {
 		filter = &gqlmodels.SocialAccountListFilter{}
 	}
@@ -63,11 +69,17 @@ func (r *QueryResolver) List(
 	order []*gqlmodels.SocialAccountListOrder,
 	page *gqlmodels.Page,
 ) (*SocialAccountConnection, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	return NewSocialAccountConnection(ctx, r.accounts, filter, order, page), nil
 }
 
 // Disconnect removes a social account association.
 func (r *QueryResolver) Disconnect(ctx context.Context, socialAccountID uint64) (*gqlmodels.SocialAccountPayload, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	obj, err := r.accounts.Disconnect(ctx, socialAccountID)
 	if err != nil {
 		return nil, err

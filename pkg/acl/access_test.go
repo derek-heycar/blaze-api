@@ -55,8 +55,8 @@ func testManager(t *testing.T) *permissions.Manager {
 	manager := &permissions.Manager{Manager: rbac.NewManager(nil)}
 	acl.InitModelPermissions(manager, &campaignResource{}, &memberResource{}, &accountResource{}, &roleResource{}, &certificateResource{})
 	registrations := map[any][]string{
-		&campaignResource{}: {acl.PermView, acl.PermList, acl.PermCount, acl.PermCreate, acl.PermUpdate, acl.PermDelete, "run", "pause"},
-		&memberResource{}:   {acl.PermView, acl.PermList, acl.PermCount, "invite"},
+		&campaignResource{}: {acl.PermView, acl.PermList, acl.PermCount, acl.PermCreate, acl.PermUpdate, acl.PermDelete, "run", "pause", acl.PermApprove, acl.PermReject},
+		&memberResource{}:   {acl.PermView, acl.PermList, acl.PermCount, "invite", acl.PermUpdate, acl.PermReject},
 		&accountResource{}:  {acl.PermView, acl.PermUpdate},
 	}
 	for resource, names := range registrations {
@@ -239,5 +239,87 @@ func TestRefusedToReadOnlyCredentialWithSeveralPermissions(t *testing.T) {
 	}
 	if !acl.RefusedToReadOnlyCredential(ctx, nil, "campaign.view.*", "campaign.update.*") {
 		t.Error("a list with one change was not refused")
+	}
+}
+
+type walletResource struct{}
+
+func (*walletResource) RBACResourceName() string { return "wallet" }
+
+func TestKeySessionsAreRefusedModerationAndAccounts(t *testing.T) {
+	t.Parallel()
+
+	manager := testManager(t)
+	ctx := permissions.WithManager(context.Background(), manager)
+	writeKey := asKey(ctx, session.CredentialScopeRead, session.CredentialScopeWrite)
+	login := session.WithAuthorizerCode(ctx, "jwt")
+	forbidden := map[string]struct {
+		obj        any
+		permission string
+	}{
+		"approve by name":     {permission: "campaign.approve.all"},
+		"reject by name":      {permission: "account.member.reject.account"},
+		"approve with object": {obj: ownCampaign(), permission: "approve.*"},
+		"reject with object":  {obj: ownCampaign(), permission: "reject.account"},
+		"account create":      {permission: "account.create.*"},
+		"account update":      {permission: "account.update.owner"},
+		"account update obj":  {obj: &accountResource{}, permission: "update.*"},
+		"account register":    {permission: "account.register"},
+	}
+	for name, testCase := range forbidden {
+		if !acl.RefusedToKeySession(writeKey, testCase.obj, testCase.permission) {
+			t.Errorf("%s: a write key is not refused", name)
+		}
+		if acl.RefusedToKeySession(login, testCase.obj, testCase.permission) {
+			t.Errorf("%s: a login is refused", name)
+		}
+	}
+	allowed := map[string]struct {
+		obj        any
+		permission string
+	}{
+		"campaign update":     {permission: "campaign.update.account"},
+		"campaign run":        {obj: ownCampaign(), permission: "run.*"},
+		"account view":        {permission: "account.view.owner"},
+		"member invite":       {permission: "account.member.invite.*"},
+		"member update":       {permission: "account.member.update.account"},
+		"campaign create obj": {obj: ownCampaign(), permission: "create.*"},
+	}
+	for name, testCase := range allowed {
+		if acl.RefusedToKeySession(writeKey, testCase.obj, testCase.permission) {
+			t.Errorf("%s: a write key is refused", name)
+		}
+	}
+}
+
+func TestForbidToKeySessionsAddsAResource(t *testing.T) {
+	manager := testManager(t)
+	acl.InitModelPermissions(manager, &walletResource{})
+	ctx := asKey(permissions.WithManager(context.Background(), manager), session.CredentialScopeRead, session.CredentialScopeWrite)
+	if acl.RefusedToKeySession(ctx, &walletResource{}, "transfer_test.*") {
+		t.Fatal("an unregistered action was refused")
+	}
+	acl.ForbidToKeySessions("wallet", "transfer_test")
+	if !acl.RefusedToKeySession(ctx, &walletResource{}, "transfer_test.*") || !acl.RefusedToKeySession(ctx, nil, "wallet.transfer_test.all") {
+		t.Fatal("a forbidden wallet action was not refused")
+	}
+	if acl.RefusedToKeySession(ctx, ownCampaign(), "transfer_test.*") {
+		t.Fatal("the rule leaked to another resource")
+	}
+}
+
+func TestWriteKeyIsRefusedModerationInHelpers(t *testing.T) {
+	t.Parallel()
+
+	ctx := asKey(roleContext(t, "campaign.*.all"), session.CredentialScopeRead, session.CredentialScopeWrite)
+	if acl.HaveAccessApprove(ctx, ownCampaign()) || acl.HaveAccessReject(ctx, ownCampaign()) {
+		t.Fatal("a write key passed approve or reject")
+	}
+	if !acl.HaveAccessUpdate(ctx, ownCampaign()) {
+		t.Fatal("a write key lost update")
+	}
+	login := session.WithAuthorizerCode(roleContext(t, "campaign.*.all"), "jwt")
+	if !acl.HaveAccessApprove(login, ownCampaign()) {
+		t.Fatal("a login lost approve")
 	}
 }

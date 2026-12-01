@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/geniusrabbit/blaze-api/pkg/acl"
 	"github.com/geniusrabbit/blaze-api/pkg/context/ctxlogger"
 	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/pkg/permissions"
@@ -96,6 +97,9 @@ func (r *QueryResolver) Check(ctx context.Context, name string, key, targetID, i
 		}
 	}
 
+	if acl.RefusedToKeySession(ctx, obj, name) || acl.RefusedToReadOnlyCredential(ctx, obj, name) {
+		return nil, nil
+	}
 	perm := session.Account(ctx).CheckedPermissions(ctx, obj, name)
 	if perm != nil {
 		if strings.HasSuffix(perm.Name(), ".all") || strings.HasSuffix(perm.Name(), ".system") {
@@ -118,6 +122,9 @@ func (r *QueryResolver) ListRoles(ctx context.Context, filter *gqlmodels.RBACRol
 
 // CreateRole is the resolver for the createRole field.
 func (r *QueryResolver) CreateRole(ctx context.Context, input *gqlmodels.RBACRoleInput) (*gqlmodels.RBACRolePayload, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	roleObj := &rbac.Role{
 		Name:  gocast.PtrAsValue(input.Name, ""),
 		Title: gocast.PtrAsValue(input.Title, ""),
@@ -144,6 +151,9 @@ func (r *QueryResolver) CreateRole(ctx context.Context, input *gqlmodels.RBACRol
 
 // UpdateRole is the resolver for the updateRole field.
 func (r *QueryResolver) UpdateRole(ctx context.Context, id uint64, input *gqlmodels.RBACRoleInput) (*gqlmodels.RBACRolePayload, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	role, err := r.roles.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -168,6 +178,9 @@ func (r *QueryResolver) UpdateRole(ctx context.Context, id uint64, input *gqlmod
 
 // DeleteRole is the resolver for the deleteRole field.
 func (r *QueryResolver) DeleteRole(ctx context.Context, id uint64, msg *string) (*gqlmodels.RBACRolePayload, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	err := r.roles.Delete(ctx, id, historylog.Message(gocast.PtrAsValue(msg, "")))
 	if err != nil {
 		return nil, err

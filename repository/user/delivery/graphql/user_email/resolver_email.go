@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/pkg/requestid"
 	"github.com/geniusrabbit/blaze-api/repository/user"
 	"github.com/geniusrabbit/blaze-api/repository/user/delivery/graphql"
@@ -56,7 +57,11 @@ func (r *QueryResolverEmail[TDomain, TGQLUser, TGQLUserPayload]) User(ctx contex
 	var (
 		err     error
 		userObj TDomain
+		zero    TGQLUserPayload
 	)
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return zero, err
+	}
 	switch {
 	case id > 0:
 		userObj, err = r.core.Get(ctx, id)
@@ -71,7 +76,6 @@ func (r *QueryResolverEmail[TDomain, TGQLUser, TGQLUserPayload]) User(ctx contex
 	default:
 		err = errInvalidIDOrEmail
 	}
-	var zero TGQLUserPayload
 	if err != nil {
 		return zero, err
 	}

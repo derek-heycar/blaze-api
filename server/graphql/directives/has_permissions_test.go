@@ -58,10 +58,10 @@ func scopeDirectiveContext(t *testing.T, authorizerCode string, scopes ...string
 	ctx := context.Background()
 	pm := &permissions.Manager{Manager: rbac.NewManager(nil)}
 	acl.InitModelPermissions(pm, &scopeResource{})
-	if err := pm.RegisterNewOwningPermissions(&scopeResource{}, []string{acl.PermView, acl.PermUpdate}); err != nil {
+	if err := pm.RegisterNewOwningPermissions(&scopeResource{}, []string{acl.PermView, acl.PermUpdate, acl.PermApprove}); err != nil {
 		t.Fatalf("register permissions: %v", err)
 	}
-	pm.RegisterRole(ctx, rbac.MustNewRole(session.AnonymousDefaultRole, rbac.WithPermissions("scope_resource.view.all", "scope_resource.update.all")))
+	pm.RegisterRole(ctx, rbac.MustNewRole(session.AnonymousDefaultRole, rbac.WithPermissions("scope_resource.view.all", "scope_resource.update.all", "scope_resource.approve.all")))
 	ctx = session.WithAnonymousUserAccount(permissions.WithManager(ctx, pm))
 	ctx = session.WithAuthorizerCode(session.WithCredentialScopeHolder(ctx), authorizerCode)
 	if scopes != nil {
@@ -109,5 +109,32 @@ func TestDirectivesPassChangesToAWriteKeyAndALogin(t *testing.T) {
 		if result, err := SkipNoPermissions(ctx, nil, next, []string{"scope_resource.update.*"}); err != nil || result != "ok" {
 			t.Errorf("%s skip directive: result = %v, err = %v", name, result, err)
 		}
+	}
+}
+
+func TestDirectivesRefuseModerationToEveryKey(t *testing.T) {
+	t.Parallel()
+
+	next := func(context.Context) (any, error) { return "ok", nil }
+	writeKey := scopeDirectiveContext(t, session.AuthorizerCodeDirectToken, session.CredentialScopeRead, session.CredentialScopeWrite)
+	if _, err := HasPermissions[*permUser, *cacheTestAccount](writeKey, nil, next, []string{"scope_resource.approve.*"}); !errors.Is(err, session.ErrDirectTokenSessionForbidden) {
+		t.Fatalf("approve with a write key: err = %v, want %v", err, session.ErrDirectTokenSessionForbidden)
+	}
+	if result, err := SkipNoPermissions(writeKey, nil, next, []string{"scope_resource.approve.*"}); err != nil || result != nil {
+		t.Fatalf("skip directive approve with a write key: result = %v, err = %v", result, err)
+	}
+	login := scopeDirectiveContext(t, "jwt")
+	if result, err := HasPermissions[*permUser, *cacheTestAccount](login, nil, next, []string{"scope_resource.approve.*"}); err != nil || result != "ok" {
+		t.Fatalf("approve with a login: result = %v, err = %v", result, err)
+	}
+}
+
+func TestDirectiveRefusesAKeyBeforeTheRoleWhenAnyPermissionIsForbidden(t *testing.T) {
+	t.Parallel()
+
+	next := func(context.Context) (any, error) { return "ok", nil }
+	writeKey := scopeDirectiveContext(t, session.AuthorizerCodeDirectToken, session.CredentialScopeRead, session.CredentialScopeWrite)
+	if _, err := HasPermissions[*permUser, *cacheTestAccount](writeKey, nil, next, []string{"other_resource.list.*", "scope_resource.approve.*"}); !errors.Is(err, session.ErrDirectTokenSessionForbidden) {
+		t.Fatalf("err = %v, want %v", err, session.ErrDirectTokenSessionForbidden)
 	}
 }

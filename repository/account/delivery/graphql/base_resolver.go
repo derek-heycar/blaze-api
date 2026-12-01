@@ -118,6 +118,9 @@ func (r *QueryResolver[TUser, TDomain, TGQLAccount, TGQLAccountPayload, TGQLAcco
 // RegisterAccount creates a new account.
 func (r *QueryResolver[TUser, TDomain, TGQLAccount, TGQLAccountPayload, TGQLAccountCreateInput, TGQLAccountUpdateInput, TGQLAccountListFilter, TGQLAccountListOrder, TGQLUser, TGQLUserCreateInput, TGQLUserUpdateInput]) RegisterAccount(ctx context.Context, ownerID uint64, input TGQLAccountCreateInput) (TGQLAccountPayload, error) {
 	var zero TGQLAccountPayload
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return zero, err
+	}
 	accObj := r.accountsMapper.FromCreateInput(input)
 	userObj, err := r.users.Get(ctx, ownerID)
 	if err != nil {
@@ -147,6 +150,9 @@ func (r *QueryResolver[TUser, TDomain, TGQLAccount, TGQLAccountPayload, TGQLAcco
 // UpdateAccount is the resolver for the updateAccount field.
 func (r *QueryResolver[TUser, TDomain, TGQLAccount, TGQLAccountPayload, TGQLAccountCreateInput, TGQLAccountUpdateInput, TGQLAccountListFilter, TGQLAccountListOrder, TGQLUser, TGQLUserCreateInput, TGQLUserUpdateInput]) UpdateAccount(ctx context.Context, id uint64, input TGQLAccountUpdateInput) (TGQLAccountPayload, error) {
 	var zero TGQLAccountPayload
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return zero, err
+	}
 	accModel := r.accountsMapper.FromUpdateInput(input, r.accountsMapper.New())
 	if setter, ok := any(accModel).(interface{ SetID(uint64) }); ok {
 		setter.SetID(id)

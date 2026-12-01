@@ -76,3 +76,16 @@ func TestMemberMutationsDeniedForDirectTokenSession(t *testing.T) {
 		})
 	}
 }
+
+func TestAccountMutationsDeniedForDirectTokenSession(t *testing.T) {
+	t.Parallel()
+
+	resolver := &QueryResolver[*testutil.User, *guardAccount, any, any, any, any, any, any, any, any, any]{}
+	ctx := directTokenContext()
+	if _, err := resolver.RegisterAccount(ctx, 7, nil); !errors.Is(err, session.ErrDirectTokenSessionForbidden) {
+		t.Fatalf("register: err = %v, want %v", err, session.ErrDirectTokenSessionForbidden)
+	}
+	if _, err := resolver.UpdateAccount(ctx, 9, nil); !errors.Is(err, session.ErrDirectTokenSessionForbidden) {
+		t.Fatalf("update: err = %v, want %v", err, session.ErrDirectTokenSessionForbidden)
+	}
+}

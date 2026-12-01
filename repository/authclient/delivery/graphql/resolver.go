@@ -34,6 +34,9 @@ func NewDefaultQueryResolver() *QueryResolver {
 
 // AuthClient is the resolver for the authClient field.
 func (r *QueryResolver) AuthClient(ctx context.Context, id string) (*gqlmodels.AuthClientPayload, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	client, err := r.authClients.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -51,6 +54,9 @@ func (r *QueryResolver) ListAuthClients(ctx context.Context,
 	orders []*gqlmodels.AuthClientListOrder,
 	page *gqlmodels.Page,
 ) (*AuthClientConnection, error) {
+	if err := session.DenyDirectTokenSession(ctx); err != nil {
+		return nil, err
+	}
 	return NewAuthClientConnection(ctx, r.authClients, page), nil
 }
 
