@@ -88,17 +88,44 @@ func TestRevokeScopeWithRealOwnerRole(t *testing.T) {
 func TestGenerateForAnotherUserWithRealRoles(t *testing.T) {
 	t.Parallel()
 
+	for _, permission := range []string{"directaccesstoken.create.owner", "directaccesstoken.create.all", "*", "*.*.{account|owner}"} {
+		repository := &recordingRepository{}
+		_, err := New(repository).Generate(realRoleContext(t, permission), otherUserID, sessionAccountID, "", expiry())
+		if !errors.Is(err, ErrTokenForAnotherUser) {
+			t.Fatalf("%s: err = %v, want %v", permission, err, ErrTokenForAnotherUser)
+		}
+		if repository.generatedUser != nil {
+			t.Fatalf("%s: a token was generated for another user", permission)
+		}
+	}
+}
+
+func TestGenerateForAnotherUserAsAccountAdmin(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	manager := permissions.NewTestManager(ctx)
+	accountObject := &testAccount{}
+	accountObject.SetID(sessionAccountID)
+	accountObject.SetPermissions(manager.Role(ctx, permissions.DefaultAdminRole))
+	ctx = permissions.WithManager(ctx, manager)
+	ctx = session.WithUserAccount(ctx, testutil.Stub(sessionUserID), accountObject)
+	ctx = session.WithAuthorizerCode(ctx, "jwt")
+
 	repository := &recordingRepository{}
-	_, err := New(repository).Generate(realRoleContext(t, "directaccesstoken.create.owner"), otherUserID, sessionAccountID, "", expiry())
+	_, err := New(repository).Generate(ctx, otherUserID, sessionAccountID, "", expiry())
 	if !errors.Is(err, ErrTokenForAnotherUser) {
-		t.Fatalf("create.owner: err = %v, want %v", err, ErrTokenForAnotherUser)
+		t.Fatalf("account admin: err = %v, want %v", err, ErrTokenForAnotherUser)
+	}
+	if repository.generatedUser != nil {
+		t.Fatal("account admin: a token was generated for another user")
 	}
 
-	_, err = New(repository).Generate(realRoleContext(t, "directaccesstoken.create.all"), otherUserID, sessionAccountID, "", expiry())
-	if err != nil {
-		t.Fatalf("create.all: %v", err)
+	repository = &recordingRepository{}
+	if _, err := New(repository).Generate(ctx, 0, sessionAccountID, "", expiry()); err != nil {
+		t.Fatalf("account admin own key: %v", err)
 	}
-	if repository.generatedUser == nil || *repository.generatedUser != otherUserID {
-		t.Fatalf("generated user = %v, want %d", repository.generatedUser, otherUserID)
+	if repository.generatedUser == nil || *repository.generatedUser != sessionUserID {
+		t.Fatalf("account admin own key: generated user = %v, want %d", repository.generatedUser, sessionUserID)
 	}
 }

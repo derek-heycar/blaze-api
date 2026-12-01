@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
 	"github.com/geniusrabbit/blaze-api/repository"
 	"github.com/geniusrabbit/blaze-api/repository/directaccesstoken"
 	"github.com/geniusrabbit/blaze-api/repository/directaccesstoken/models"
@@ -23,7 +26,7 @@ func NewDirectAccessTokenRepository() *Repository {
 // Get retrieves a non-expired direct access token by ID.
 func (r *Repository) Get(ctx context.Context, id uint64) (*models.DirectAccessToken, error) {
 	object := new(models.DirectAccessToken)
-	err := r.Slave(ctx).Model(object).
+	err := withoutStatementLog(r.Slave(ctx)).Model(object).
 		First(object, "id=? AND expires_at>?", id, time.Now()).Error
 	if err != nil {
 		return nil, err
@@ -34,7 +37,7 @@ func (r *Repository) Get(ctx context.Context, id uint64) (*models.DirectAccessTo
 // GetByToken retrieves a non-expired direct access token by its token value.
 func (r *Repository) GetByToken(ctx context.Context, token string) (*models.DirectAccessToken, error) {
 	object := new(models.DirectAccessToken)
-	err := r.Slave(ctx).Model(object).
+	err := withoutStatementLog(r.Slave(ctx)).Model(object).
 		First(object, "token=? AND expires_at>?", token, time.Now()).Error
 	if err != nil {
 		return nil, err
@@ -45,7 +48,7 @@ func (r *Repository) GetByToken(ctx context.Context, token string) (*models.Dire
 // FetchList retrieves a paginated list of direct access tokens with optional filtering and ordering.
 func (r *Repository) FetchList(ctx context.Context, opts ...directaccesstoken.QOption) ([]*models.DirectAccessToken, error) {
 	objects := make([]*models.DirectAccessToken, 0)
-	query := r.Slave(ctx).Model(&models.DirectAccessToken{})
+	query := withoutStatementLog(r.Slave(ctx)).Model(&models.DirectAccessToken{})
 	query = directaccesstoken.ListOptions(opts).PrepareQuery(query)
 	err := query.Find(&objects).Error
 	if err != nil {
@@ -57,7 +60,7 @@ func (r *Repository) FetchList(ctx context.Context, opts ...directaccesstoken.QO
 // Count returns the total number of direct access tokens matching the filter criteria.
 func (r *Repository) Count(ctx context.Context, opts ...directaccesstoken.QOption) (int64, error) {
 	var count int64
-	query := r.Slave(ctx).Model(&models.DirectAccessToken{})
+	query := withoutStatementLog(r.Slave(ctx)).Model(&models.DirectAccessToken{})
 	query = directaccesstoken.ListOptions(opts).PrepareQuery(query)
 	err := query.Count(&count).Error
 	if err != nil {
@@ -81,7 +84,7 @@ func (r *Repository) Generate(ctx context.Context, userID, accountID uint64, des
 		CreatedAt:   time.Now(),
 		ExpiresAt:   expiresAt,
 	}
-	err = r.Master(ctx).Create(object).Error
+	err = withoutStatementLog(r.Master(ctx)).Create(object).Error
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +94,11 @@ func (r *Repository) Generate(ctx context.Context, userID, accountID uint64, des
 
 // Revoke invalidates direct access tokens by setting their expiration to the past.
 func (r *Repository) Revoke(ctx context.Context, opts ...directaccesstoken.QOption) error {
-	query := r.Master(ctx).Model(&models.DirectAccessToken{})
+	query := withoutStatementLog(r.Master(ctx)).Model(&models.DirectAccessToken{})
 	query = directaccesstoken.ListOptions(opts).PrepareQuery(query)
 	return query.UpdateColumn("expires_at", time.Now().Add(-time.Hour)).Error
+}
+
+func withoutStatementLog(connection *gorm.DB) *gorm.DB {
+	return connection.Session(&gorm.Session{Logger: connection.Logger.LogMode(logger.Silent)})
 }

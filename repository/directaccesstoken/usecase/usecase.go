@@ -15,8 +15,8 @@ import (
 )
 
 var (
-	// ErrTokenForAnotherUser is returned when a token is generated for another user without directaccesstoken.create.all.
-	ErrTokenForAnotherUser = errors.New("generating an access token for another user requires directaccesstoken.create.all")
+	// ErrTokenForAnotherUser is returned when userID names a user other than the session user.
+	ErrTokenForAnotherUser = errors.New("an access token can be generated only for the session user")
 	// ErrTokenWithoutUser is returned when a token is generated outside a user session.
 	ErrTokenWithoutUser = errors.New("an access token must belong to a user")
 )
@@ -78,8 +78,7 @@ func (u *Usecase) Count(ctx context.Context, opts ...directaccesstoken.QOption) 
 }
 
 // Generate creates a new direct access token.
-// The token belongs to the session user unless userID names another user,
-// which requires directaccesstoken.create.all.
+// The token always belongs to the session user; userID is accepted only when it is 0 or the session user.
 func (u *Usecase) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time) (*models.DirectAccessToken, error) {
 	if err := session.DenyDirectTokenSession(ctx); err != nil {
 		return nil, err
@@ -91,7 +90,7 @@ func (u *Usecase) Generate(ctx context.Context, userID, accountID uint64, descri
 	if userID == 0 {
 		userID = sessionUserID
 	}
-	if userID != sessionUserID && scopeFor(ctx, acl.PermCreate) != scopeAll {
+	if userID != sessionUserID {
 		return nil, ErrTokenForAnotherUser
 	}
 	if !acl.HaveAccessCreate(ctx, &models.DirectAccessToken{
