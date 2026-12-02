@@ -126,3 +126,31 @@ func TestHTTPWrapperRejectsBadTokens(t *testing.T) {
 		t.Errorf("not a member: status = %d, want 401", rec.Code)
 	}
 }
+
+func TestHTTPWrapperCarriesTokenScopes(t *testing.T) {
+	t.Parallel()
+
+	env := newWrapperEnv(t)
+	accountObject := &testAccount{}
+	accountObject.ID = 3
+	userObject := testutil.Stub(5)
+	userObject.Approve = pkgModels.ApprovedApproveStatus
+	env.users.EXPECT().Get(gomock.Any(), uint64(5)).Return(userObject, nil)
+	env.accounts.EXPECT().Get(gomock.Any(), uint64(3)).Return(accountObject, nil)
+	env.members.EXPECT().CountMembers(gomock.Any(), gomock.Any()).Return(int64(1), nil).AnyTimes()
+	env.accounts.EXPECT().LoadPermissions(gomock.Any(), accountObject, userObject).Return(nil).AnyTimes()
+
+	token := validToken()
+	token.Scopes = []string{"read", "run_pause"}
+	var handlerScopes []string
+	handlerHasScopes := false
+	recorder := env.serve(fakeTokens{token: token}, func(_ http.ResponseWriter, request *http.Request) {
+		handlerScopes, handlerHasScopes = session.CredentialScopes(request.Context())
+	})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	if !handlerHasScopes || len(handlerScopes) != 2 || handlerScopes[0] != "read" || handlerScopes[1] != "run_pause" {
+		t.Fatalf("scopes = %v (set %v), want [read run_pause]", handlerScopes, handlerHasScopes)
+	}
+}

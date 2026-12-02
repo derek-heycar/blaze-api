@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"strings"
 	"time"
 
 	"github.com/demdxx/gocast/v2"
@@ -19,6 +20,7 @@ func FromDirectAccessToken(token *directaccesstoken.DirectAccessToken) *gqlmodel
 		Token:       token.Token,
 		UserID:      gocast.IfThen(token.UserID.Valid, &token.UserID.V, nil),
 		AccountID:   token.AccountID,
+		Scopes:      ScopesToGraphQL(token.Scopes),
 		Description: token.Description,
 		CreatedAt:   token.CreatedAt,
 		ExpiresAt:   token.ExpiresAt,
@@ -57,4 +59,20 @@ func FromOrderGraphQL(ord *gqlmodels.DirectAccessTokenListOrder) *directaccessto
 		ExpiresAt: pkgModels.Order(ord.ExpiresAt.AsOrder()),
 		CreatedAt: pkgModels.Order(ord.CreatedAt.AsOrder()),
 	}
+}
+
+func ScopesFromGraphQL(scopes []gqlmodels.DirectAccessTokenScope) []string {
+	if scopes == nil {
+		return nil
+	}
+	return xtypes.SliceApply(scopes, func(scope gqlmodels.DirectAccessTokenScope) string {
+		return strings.ToLower(string(scope))
+	})
+}
+
+func ScopesToGraphQL(scopes []string) []gqlmodels.DirectAccessTokenScope {
+	knownScopes := xtypes.Slice[string](scopes).Filter(directaccesstoken.IsKnownScope)
+	return xtypes.SliceApply(knownScopes, func(scope string) gqlmodels.DirectAccessTokenScope {
+		return gqlmodels.DirectAccessTokenScope(strings.ToUpper(scope))
+	})
 }

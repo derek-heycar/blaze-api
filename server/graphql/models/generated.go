@@ -186,13 +186,14 @@ type AuthSessionListOrder struct {
 }
 
 type DirectAccessToken struct {
-	ID          uint64    `json:"ID"`
-	Token       string    `json:"token"`
-	Description string    `json:"description"`
-	UserID      *uint64   `json:"userID,omitempty"`
-	AccountID   uint64    `json:"accountID"`
-	CreatedAt   time.Time `json:"createdAt"`
-	ExpiresAt   time.Time `json:"expiresAt"`
+	ID          uint64                   `json:"ID"`
+	Token       string                   `json:"token"`
+	Description string                   `json:"description"`
+	UserID      *uint64                  `json:"userID,omitempty"`
+	AccountID   uint64                   `json:"accountID"`
+	Scopes      []DirectAccessTokenScope `json:"scopes"`
+	CreatedAt   time.Time                `json:"createdAt"`
+	ExpiresAt   time.Time                `json:"expiresAt"`
 }
 
 type DirectAccessTokenListFilter struct {
@@ -450,6 +451,8 @@ type SessionToken struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 	IsAdmin   bool      `json:"isAdmin"`
 	Roles     []string  `json:"roles,omitempty"`
+	// Scopes of the API key that authenticated the session. Null for a login token.
+	Scopes []DirectAccessTokenScope `json:"scopes,omitempty"`
 }
 
 type SocialAccount struct {
@@ -521,6 +524,65 @@ type StatusResponse struct {
 	Status ResponseStatus `json:"status"`
 	// The message of the response
 	Message *string `json:"message,omitempty"`
+}
+
+// What a session authenticated by the token may do.
+// READ: queries; every token has it. WRITE: create, update and filter mutations. RUN_PAUSE: run and pause mutations.
+type DirectAccessTokenScope string
+
+const (
+	DirectAccessTokenScopeRead     DirectAccessTokenScope = "READ"
+	DirectAccessTokenScopeWrite    DirectAccessTokenScope = "WRITE"
+	DirectAccessTokenScopeRunPause DirectAccessTokenScope = "RUN_PAUSE"
+)
+
+var AllDirectAccessTokenScope = []DirectAccessTokenScope{
+	DirectAccessTokenScopeRead,
+	DirectAccessTokenScopeWrite,
+	DirectAccessTokenScopeRunPause,
+}
+
+func (e DirectAccessTokenScope) IsValid() bool {
+	switch e {
+	case DirectAccessTokenScopeRead, DirectAccessTokenScopeWrite, DirectAccessTokenScopeRunPause:
+		return true
+	}
+	return false
+}
+
+func (e DirectAccessTokenScope) String() string {
+	return string(e)
+}
+
+func (e *DirectAccessTokenScope) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DirectAccessTokenScope(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DirectAccessTokenScope", str)
+	}
+	return nil
+}
+
+func (e DirectAccessTokenScope) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DirectAccessTokenScope) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DirectAccessTokenScope) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // Constants of the response status

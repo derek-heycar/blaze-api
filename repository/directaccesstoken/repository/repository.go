@@ -70,7 +70,7 @@ func (r *Repository) Count(ctx context.Context, opts ...directaccesstoken.QOptio
 }
 
 // Generate creates and stores a new direct access token with the specified parameters.
-func (r *Repository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time) (*models.DirectAccessToken, error) {
+func (r *Repository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time, scopes []string) (*models.DirectAccessToken, error) {
 	token, err := directaccesstoken.GenerateToken(32)
 	if err != nil {
 		return nil, err
@@ -81,6 +81,7 @@ func (r *Repository) Generate(ctx context.Context, userID, accountID uint64, des
 		Description: description,
 		UserID:      sql.Null[uint64]{V: userID, Valid: userID > 0},
 		AccountID:   accountID,
+		Scopes:      scopes,
 		CreatedAt:   time.Now(),
 		ExpiresAt:   expiresAt,
 	}

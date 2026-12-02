@@ -14,6 +14,7 @@ import (
 	"github.com/geniusrabbit/blaze-api/pkg/permissions"
 	"github.com/geniusrabbit/blaze-api/repository"
 	"github.com/geniusrabbit/blaze-api/repository/account"
+	datgql "github.com/geniusrabbit/blaze-api/repository/directaccesstoken/delivery/graphql"
 	"github.com/geniusrabbit/blaze-api/repository/rbac"
 	rbacgql "github.com/geniusrabbit/blaze-api/repository/rbac/delivery/graphql"
 	"github.com/geniusrabbit/blaze-api/repository/user"
@@ -105,7 +106,14 @@ func (r *AuthResolver[TUser, TAccount]) CurrentSession(ctx context.Context) (*gq
 	if u, ok := any(userObj).(TUser); ok {
 		typedUser = u
 	}
-	return r.sessionTokenFromAccount(typedUser, acc, token, time.Now().Add(r.provider.TokenLifetime))
+	sessionToken, err := r.sessionTokenFromAccount(typedUser, acc, token, time.Now().Add(r.provider.TokenLifetime))
+	if err != nil {
+		return nil, err
+	}
+	if scopes, ok := session.CredentialScopes(ctx); ok {
+		sessionToken.Scopes = datgql.ScopesToGraphQL(scopes)
+	}
+	return sessionToken, nil
 }
 
 // ListRolesAndPermissions is the resolver for the listRolesAndPermissions field.

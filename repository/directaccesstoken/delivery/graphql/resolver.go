@@ -33,7 +33,7 @@ func NewDefaultQueryResolver() *QueryResolver {
 }
 
 // Generate creates a new direct access token with the specified parameters.
-func (r *QueryResolver) Generate(ctx context.Context, userID *uint64, description string, expiresAt *time.Time) (*models.DirectAccessTokenPayload, error) {
+func (r *QueryResolver) Generate(ctx context.Context, userID *uint64, description string, expiresAt *time.Time, scopes []models.DirectAccessTokenScope) (*models.DirectAccessTokenPayload, error) {
 	if err := session.DenyDirectTokenSession(ctx); err != nil {
 		return nil, err
 	}
@@ -58,6 +58,7 @@ func (r *QueryResolver) Generate(ctx context.Context, userID *uint64, descriptio
 		session.AccountID(ctx),
 		description,
 		*expiresAt,
+		ScopesFromGraphQL(scopes),
 	)
 	if err != nil {
 		return nil, err

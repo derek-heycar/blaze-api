@@ -83,18 +83,18 @@ func (mr *MockRepositoryMockRecorder) FetchList(ctx any, opts ...any) *gomock.Ca
 }
 
 // Generate mocks base method.
-func (m *MockRepository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time) (*directaccesstoken.DirectAccessToken, error) {
+func (m *MockRepository) Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time, scopes []string) (*directaccesstoken.DirectAccessToken, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Generate", ctx, userID, accountID, description, expiresAt)
+	ret := m.ctrl.Call(m, "Generate", ctx, userID, accountID, description, expiresAt, scopes)
 	ret0, _ := ret[0].(*directaccesstoken.DirectAccessToken)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Generate indicates an expected call of Generate.
-func (mr *MockRepositoryMockRecorder) Generate(ctx, userID, accountID, description, expiresAt any) *gomock.Call {
+func (mr *MockRepositoryMockRecorder) Generate(ctx, userID, accountID, description, expiresAt, scopes any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Generate", reflect.TypeOf((*MockRepository)(nil).Generate), ctx, userID, accountID, description, expiresAt)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Generate", reflect.TypeOf((*MockRepository)(nil).Generate), ctx, userID, accountID, description, expiresAt, scopes)
 }
 
 // Get mocks base method.

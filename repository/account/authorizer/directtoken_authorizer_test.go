@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"gorm.io/gorm"
 
 	"github.com/geniusrabbit/blaze-api/pkg/auth"
+	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/repository/account"
 	accauth "github.com/geniusrabbit/blaze-api/repository/account/auth"
 	accountModels "github.com/geniusrabbit/blaze-api/repository/account/models"
@@ -332,5 +334,41 @@ func TestDirectTokenAuthorizerCode(t *testing.T) {
 	authorizer := NewDirectTokenAuthorizer[*testUser, *testAccount](nil, stubTokens{})
 	if authorizer.AuthorizerCode() != "directtoken" {
 		t.Fatalf("code = %q, want directtoken", authorizer.AuthorizerCode())
+	}
+}
+
+func TestDirectTokenAuthorizerStoresTokenScopes(t *testing.T) {
+	t.Parallel()
+
+	loader := accauth.NewLoader[*testUser, *testAccount](stubUsers{}, stubAccounts{}, stubMembers{member: true})
+	tokens := stubTokens{tokens: map[string]*directaccesstoken.DirectAccessToken{
+		"api-key": {ID: 1, Token: "api-key", UserID: sql.Null[uint64]{V: 7, Valid: true}, AccountID: 9, Scopes: []string{"read", "run_pause"}},
+	}}
+	authorizer := NewDirectTokenAuthorizer[*testUser, *testAccount](loader, tokens)
+
+	request := newBearerRequest("api-key")
+	request = request.WithContext(session.WithCredentialScopeHolder(request.Context()))
+	if _, _, _, err := authorizer.Authorize(httptest.NewRecorder(), request); err != nil {
+		t.Fatalf("authorize: %v", err)
+	}
+	scopes, ok := session.CredentialScopes(request.Context())
+	if !ok || strings.Join(scopes, ",") != "read,run_pause" {
+		t.Fatalf("scopes = %v (set %v), want [read run_pause]", scopes, ok)
+	}
+}
+
+func TestDirectTokenAuthorizerLeavesScopesUnsetForUnknownToken(t *testing.T) {
+	t.Parallel()
+
+	loader := accauth.NewLoader[*testUser, *testAccount](stubUsers{}, stubAccounts{}, stubMembers{member: true})
+	authorizer := NewDirectTokenAuthorizer[*testUser, *testAccount](loader, stubTokens{})
+
+	request := newBearerRequest("unknown")
+	request = request.WithContext(session.WithCredentialScopeHolder(request.Context()))
+	if _, _, _, err := authorizer.Authorize(httptest.NewRecorder(), request); err != nil {
+		t.Fatalf("authorize: %v", err)
+	}
+	if _, ok := session.CredentialScopes(request.Context()); ok {
+		t.Fatal("scopes set for an unknown token")
 	}
 }

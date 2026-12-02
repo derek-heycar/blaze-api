@@ -83,6 +83,7 @@ func sessionContext(authorizerCode string, permissions ...string) context.Contex
 type recordingRepository struct {
 	tokens         map[uint64]*models.DirectAccessToken
 	generatedUser  *uint64
+	generatedScope []string
 	listOptions    []directaccesstoken.QOption
 	revokeOptions  []directaccesstoken.QOption
 	revokeRequests int
@@ -105,8 +106,9 @@ func (repository *recordingRepository) Count(_ context.Context, opts ...directac
 	repository.listOptions = opts
 	return 0, nil
 }
-func (repository *recordingRepository) Generate(_ context.Context, userID, accountID uint64, _ string, expiresAt time.Time) (*models.DirectAccessToken, error) {
+func (repository *recordingRepository) Generate(_ context.Context, userID, accountID uint64, _ string, expiresAt time.Time, scopes []string) (*models.DirectAccessToken, error) {
 	repository.generatedUser = &userID
+	repository.generatedScope = scopes
 	return &models.DirectAccessToken{ID: 1, UserID: sql.Null[uint64]{V: userID, Valid: userID > 0}, AccountID: accountID, ExpiresAt: expiresAt}, nil
 }
 func (repository *recordingRepository) Revoke(_ context.Context, opts ...directaccesstoken.QOption) error {
@@ -153,7 +155,7 @@ func TestDirectTokenSessionCannotUseTokenUsecase(t *testing.T) {
 		"get":      func() error { _, err := tokenUsecase.Get(ctx, 1); return err },
 		"list":     func() error { _, err := tokenUsecase.FetchList(ctx); return err },
 		"count":    func() error { _, err := tokenUsecase.Count(ctx); return err },
-		"generate": func() error { _, err := tokenUsecase.Generate(ctx, 0, sessionAccountID, "", expiry()); return err },
+		"generate": func() error { _, err := tokenUsecase.Generate(ctx, 0, sessionAccountID, "", expiry(), nil); return err },
 		"revoke":   func() error { return tokenUsecase.Revoke(ctx) },
 	}
 	for name, operation := range operations {
@@ -170,7 +172,7 @@ func TestGenerateDefaultsToSessionUser(t *testing.T) {
 	t.Parallel()
 
 	repository := &recordingRepository{}
-	_, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry())
+	_, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry(), nil)
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
@@ -188,7 +190,7 @@ func TestGenerateRequiresSessionUser(t *testing.T) {
 	ctx := session.WithUserAccount(context.Background(), (*testutil.User)(nil), accountObject)
 
 	repository := &recordingRepository{}
-	if _, err := New(repository).Generate(ctx, 0, sessionAccountID, "", expiry()); err == nil {
+	if _, err := New(repository).Generate(ctx, 0, sessionAccountID, "", expiry(), nil); err == nil {
 		t.Fatal("generated a token without a user")
 	}
 	if repository.generatedUser != nil {
@@ -298,7 +300,7 @@ func TestGenerateOnlyForTheSessionUser(t *testing.T) {
 	t.Parallel()
 
 	repository := &recordingRepository{}
-	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), sessionUserID, sessionAccountID, "", expiry()); err != nil {
+	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), sessionUserID, sessionAccountID, "", expiry(), nil); err != nil {
 		t.Fatalf("own key: %v", err)
 	}
 	if repository.generatedUser == nil || *repository.generatedUser != sessionUserID {
@@ -306,7 +308,7 @@ func TestGenerateOnlyForTheSessionUser(t *testing.T) {
 	}
 
 	repository = &recordingRepository{}
-	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry()); err != nil {
+	if _, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry(), nil); err != nil {
 		t.Fatalf("null userID: %v", err)
 	}
 	if repository.generatedUser == nil || *repository.generatedUser != sessionUserID {
@@ -315,12 +317,55 @@ func TestGenerateOnlyForTheSessionUser(t *testing.T) {
 
 	for _, permission := range []string{"directaccesstoken.create.owner", "directaccesstoken.create.account", "directaccesstoken.create.all", "directaccesstoken.create.system"} {
 		repository := &recordingRepository{}
-		_, err := New(repository).Generate(sessionContext("jwt", permission), otherUserID, sessionAccountID, "", expiry())
+		_, err := New(repository).Generate(sessionContext("jwt", permission), otherUserID, sessionAccountID, "", expiry(), nil)
 		if !errors.Is(err, ErrTokenForAnotherUser) {
 			t.Fatalf("%s: err = %v, want %v", permission, err, ErrTokenForAnotherUser)
 		}
 		if repository.generatedUser != nil {
 			t.Fatalf("%s: a token was generated for another user", permission)
+		}
+	}
+}
+
+func TestGenerateStoresScopes(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		requested []string
+		stored    []string
+	}{
+		"default is every scope": {requested: nil, stored: []string{"read", "run_pause", "write"}},
+		"read only":              {requested: []string{"read"}, stored: []string{"read"}},
+		"pause without write":    {requested: []string{"run_pause", "run_pause"}, stored: []string{"read", "run_pause"}},
+		"empty means read only":  {requested: []string{}, stored: []string{"read"}},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repository := &recordingRepository{}
+			_, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry(), testCase.requested)
+			if err != nil {
+				t.Fatalf("generate: %v", err)
+			}
+			if strings.Join(repository.generatedScope, ",") != strings.Join(testCase.stored, ",") {
+				t.Fatalf("stored scopes = %v, want %v", repository.generatedScope, testCase.stored)
+			}
+		})
+	}
+}
+
+func TestGenerateRejectsInvalidScopes(t *testing.T) {
+	t.Parallel()
+
+	for _, requested := range [][]string{{"read", "admin"}, {"owner"}} {
+		repository := &recordingRepository{}
+		_, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry(), requested)
+		if !errors.Is(err, directaccesstoken.ErrUnknownScope) {
+			t.Fatalf("scopes %v: err = %v, want a scope error", requested, err)
+		}
+		if repository.generatedUser != nil {
+			t.Fatalf("scopes %v: repository was called", requested)
 		}
 	}
 }

@@ -305,3 +305,41 @@ func TestMiddlewareAnswersUnavailableWhenMembershipCheckFails(t *testing.T) {
 		t.Fatal("next handler was called")
 	}
 }
+
+type scopingAuthorizer struct {
+	fakeAuthorizer
+}
+
+func (scopingAuthorizer) AuthorizerCode() string { return session.AuthorizerCodeDirectToken }
+
+func (authorizer scopingAuthorizer) Authorize(w http.ResponseWriter, r *http.Request) (string, *mwUser, *mwAccount, error) {
+	session.SetCredentialScopes(r.Context(), []string{"read"})
+	return authorizer.fakeAuthorizer.Authorize(w, r)
+}
+
+func TestMiddlewarePassesCredentialScopesToTheHandler(t *testing.T) {
+	t.Parallel()
+
+	accountObject := &mwAccount{}
+	accountObject.SetID(9)
+	userObject := &mwUser{UserBase: userModels.UserBase{ID: 6, Approve: pkgModels.ApprovedApproveStatus}}
+
+	var handlerScopes []string
+	handlerHasScopes := false
+	loader := NewLoader[*mwUser, *mwAccount](nil, stubSession{}, stubMembers{})
+	handler := Middleware[*mwUser, *mwAccount](
+		http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+			handlerScopes, handlerHasScopes = session.CredentialScopes(request.Context())
+		}),
+		loader,
+		scopingAuthorizer{fakeAuthorizer: fakeAuthorizer{user: userObject, acc: accountObject}},
+	)
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request = request.WithContext(permissions.WithManager(request.Context(), permissions.NewTestManager(request.Context())))
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+
+	if !handlerHasScopes || len(handlerScopes) != 1 || handlerScopes[0] != "read" {
+		t.Fatalf("handler scopes = %v (set %v), want [read]", handlerScopes, handlerHasScopes)
+	}
+}

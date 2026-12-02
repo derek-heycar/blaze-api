@@ -22,7 +22,7 @@ type Repository interface {
 	Count(ctx context.Context, opts ...QOption) (int64, error)
 
 	// Generate creates and stores a new direct access token for the specified user and account.
-	Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time) (*DirectAccessToken, error)
+	Generate(ctx context.Context, userID, accountID uint64, description string, expiresAt time.Time, scopes []string) (*DirectAccessToken, error)
 
 	// Revoke invalidates direct access tokens matching the filter criteria.
 	Revoke(ctx context.Context, opts ...QOption) error

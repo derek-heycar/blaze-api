@@ -37,6 +37,11 @@ table "direct_access_tokens" {
     null = true
     type = timestamptz
   }
+  column "scopes" {
+    null    = false
+    type    = sql("text[]")
+    default = sql("'{read,run_pause,write}'::text[]")
+  }
   primary_key {
     columns = [column.id]
   }
