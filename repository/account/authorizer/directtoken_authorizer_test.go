@@ -342,7 +342,7 @@ func TestDirectTokenAuthorizerStoresTokenScopes(t *testing.T) {
 
 	loader := accauth.NewLoader[*testUser, *testAccount](stubUsers{}, stubAccounts{}, stubMembers{member: true})
 	tokens := stubTokens{tokens: map[string]*directaccesstoken.DirectAccessToken{
-		"api-key": {ID: 1, Token: "api-key", UserID: sql.Null[uint64]{V: 7, Valid: true}, AccountID: 9, Scopes: []string{"read", "run_pause"}},
+		"api-key": {ID: 1, Token: "api-key", UserID: sql.Null[uint64]{V: 7, Valid: true}, AccountID: 9, Scopes: []string{"read", "write"}},
 	}}
 	authorizer := NewDirectTokenAuthorizer[*testUser, *testAccount](loader, tokens)
 
@@ -352,8 +352,8 @@ func TestDirectTokenAuthorizerStoresTokenScopes(t *testing.T) {
 		t.Fatalf("authorize: %v", err)
 	}
 	scopes, ok := session.CredentialScopes(request.Context())
-	if !ok || strings.Join(scopes, ",") != "read,run_pause" {
-		t.Fatalf("scopes = %v (set %v), want [read run_pause]", scopes, ok)
+	if !ok || strings.Join(scopes, ",") != "read,write" {
+		t.Fatalf("scopes = %v (set %v), want [read write]", scopes, ok)
 	}
 }
 

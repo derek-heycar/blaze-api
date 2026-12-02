@@ -27,11 +27,11 @@ func TestCurrentSessionReturnsAPIKeyScopes(t *testing.T) {
 	t.Parallel()
 
 	resolver := &AuthResolver[*testutil.User, *guardAccount]{provider: jwt.NewDefaultProvider("secret", time.Hour, false)}
-	sessionToken, err := resolver.CurrentSession(currentSessionContext([]string{"read", "run_pause"}))
+	sessionToken, err := resolver.CurrentSession(currentSessionContext([]string{"read", "write"}))
 	if err != nil {
 		t.Fatalf("current session: %v", err)
 	}
-	want := []gqlmodels.DirectAccessTokenScope{gqlmodels.DirectAccessTokenScopeRead, gqlmodels.DirectAccessTokenScopeRunPause}
+	want := []gqlmodels.DirectAccessTokenScope{gqlmodels.DirectAccessTokenScopeRead, gqlmodels.DirectAccessTokenScopeWrite}
 	if len(sessionToken.Scopes) != len(want) || sessionToken.Scopes[0] != want[0] || sessionToken.Scopes[1] != want[1] {
 		t.Fatalf("scopes = %v, want %v", sessionToken.Scopes, want)
 	}

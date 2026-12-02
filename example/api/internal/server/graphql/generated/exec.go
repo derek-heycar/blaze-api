@@ -3333,12 +3333,11 @@ extend type Mutation {
 `, BuiltIn: false},
 	{Name: "../../../../../../repository/directaccesstoken/delivery/graphql/directaccesstoken.graphql", Input: `"""
 What a session authenticated by the token may do.
-READ: queries; every token has it. WRITE: create, update and filter mutations. RUN_PAUSE: run and pause mutations.
+READ: look, change nothing; every token has it. WRITE: everything the user's role allows.
 """
 enum DirectAccessTokenScope {
   READ
   WRITE
-  RUN_PAUSE
 }
 
 type DirectAccessToken {
@@ -3449,7 +3448,7 @@ extend type Mutation {
     description: String! = ""
     expiresAt: Time = null
     """
-    Scopes of the new token. Omit for every scope. READ is always added.
+    Scopes of the new token. null or [] gives [READ]; READ is always added.
     """
     scopes: [DirectAccessTokenScope!] = null
   ): DirectAccessTokenPayload

@@ -4,24 +4,22 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 )
 
 const (
-	ScopeRead     = "read"
-	ScopeWrite    = "write"
-	ScopeRunPause = "run_pause"
+	ScopeRead  = session.CredentialScopeRead
+	ScopeWrite = session.CredentialScopeWrite
 )
 
 var ErrUnknownScope = errors.New("unknown access token scope")
 
 func AllScopes() []string {
-	return []string{ScopeRead, ScopeRunPause, ScopeWrite}
+	return []string{ScopeRead, ScopeWrite}
 }
 
 func NormalizeScopes(scopes []string) ([]string, error) {
-	if scopes == nil {
-		return AllScopes(), nil
-	}
 	allScopes := AllScopes()
 	normalized := []string{ScopeRead}
 	for _, scope := range scopes {

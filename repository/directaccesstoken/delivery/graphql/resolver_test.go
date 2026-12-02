@@ -101,15 +101,15 @@ func TestGenerateMapsScopes(t *testing.T) {
 	resolver := NewQueryResolver(usecase)
 
 	payload, err := resolver.Generate(context.Background(), nil, "", nil,
-		[]models.DirectAccessTokenScope{models.DirectAccessTokenScopeRead, models.DirectAccessTokenScopeRunPause})
+		[]models.DirectAccessTokenScope{models.DirectAccessTokenScopeRead, models.DirectAccessTokenScopeWrite})
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
-	if strings.Join(requestedScopes, ",") != "read,run_pause" {
-		t.Fatalf("usecase scopes = %v, want [read run_pause]", requestedScopes)
+	if strings.Join(requestedScopes, ",") != "read,write" {
+		t.Fatalf("usecase scopes = %v, want [read write]", requestedScopes)
 	}
-	if len(payload.Token.Scopes) != 2 || payload.Token.Scopes[0] != models.DirectAccessTokenScopeRead || payload.Token.Scopes[1] != models.DirectAccessTokenScopeRunPause {
-		t.Fatalf("payload scopes = %v, want [READ RUN_PAUSE]", payload.Token.Scopes)
+	if len(payload.Token.Scopes) != 2 || payload.Token.Scopes[0] != models.DirectAccessTokenScopeRead || payload.Token.Scopes[1] != models.DirectAccessTokenScopeWrite {
+		t.Fatalf("payload scopes = %v, want [READ WRITE]", payload.Token.Scopes)
 	}
 }
 
@@ -130,8 +130,8 @@ func TestGenerateWithoutScopesRequestsDefault(t *testing.T) {
 func TestScopesToGraphQLDropsUnknownValues(t *testing.T) {
 	t.Parallel()
 
-	scopes := ScopesToGraphQL([]string{"read", "admin", "run_pause", ""})
-	if len(scopes) != 2 || scopes[0] != models.DirectAccessTokenScopeRead || scopes[1] != models.DirectAccessTokenScopeRunPause {
-		t.Fatalf("scopes = %v, want [READ RUN_PAUSE]", scopes)
+	scopes := ScopesToGraphQL([]string{"read", "admin", "write", ""})
+	if len(scopes) != 2 || scopes[0] != models.DirectAccessTokenScopeRead || scopes[1] != models.DirectAccessTokenScopeWrite {
+		t.Fatalf("scopes = %v, want [READ WRITE]", scopes)
 	}
 }

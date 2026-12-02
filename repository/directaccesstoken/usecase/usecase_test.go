@@ -334,10 +334,10 @@ func TestGenerateStoresScopes(t *testing.T) {
 		requested []string
 		stored    []string
 	}{
-		"default is every scope": {requested: nil, stored: []string{"read", "run_pause", "write"}},
-		"read only":              {requested: []string{"read"}, stored: []string{"read"}},
-		"pause without write":    {requested: []string{"run_pause", "run_pause"}, stored: []string{"read", "run_pause"}},
-		"empty means read only":  {requested: []string{}, stored: []string{"read"}},
+		"default is read only":  {requested: nil, stored: []string{"read"}},
+		"read only":             {requested: []string{"read"}, stored: []string{"read"}},
+		"write gets read":       {requested: []string{"write", "write"}, stored: []string{"read", "write"}},
+		"empty means read only": {requested: []string{}, stored: []string{"read"}},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -358,7 +358,7 @@ func TestGenerateStoresScopes(t *testing.T) {
 func TestGenerateRejectsInvalidScopes(t *testing.T) {
 	t.Parallel()
 
-	for _, requested := range [][]string{{"read", "admin"}, {"owner"}} {
+	for _, requested := range [][]string{{"read", "admin"}, {"owner"}, {"run_pause"}} {
 		repository := &recordingRepository{}
 		_, err := New(repository).Generate(sessionContext("jwt", "directaccesstoken.create.owner"), 0, sessionAccountID, "", expiry(), requested)
 		if !errors.Is(err, directaccesstoken.ErrUnknownScope) {

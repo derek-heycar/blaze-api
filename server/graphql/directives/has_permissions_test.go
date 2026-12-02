@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/demdxx/rbac"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/geniusrabbit/blaze-api/pkg/acl"
 	"github.com/geniusrabbit/blaze-api/pkg/context/session"
@@ -45,5 +46,68 @@ func TestHasPermissionsAnonymousUserResource(t *testing.T) {
 	called = false
 	if _, err := HasPermissions[*permUser, *cacheTestAccount](ctx, nil, next, []string{"user.update.*"}); !errors.Is(err, errAuthorizationRequired) || called {
 		t.Fatalf("permission the role doesn't have: err = %v, called = %v", err, called)
+	}
+}
+
+type scopeResource struct{ AccountID uint64 }
+
+func (*scopeResource) RBACResourceName() string { return "scope_resource" }
+
+func scopeDirectiveContext(t *testing.T, authorizerCode string, scopes ...string) context.Context {
+	t.Helper()
+	ctx := context.Background()
+	pm := &permissions.Manager{Manager: rbac.NewManager(nil)}
+	acl.InitModelPermissions(pm, &scopeResource{})
+	if err := pm.RegisterNewOwningPermissions(&scopeResource{}, []string{acl.PermView, acl.PermUpdate}); err != nil {
+		t.Fatalf("register permissions: %v", err)
+	}
+	pm.RegisterRole(ctx, rbac.MustNewRole(session.AnonymousDefaultRole, rbac.WithPermissions("scope_resource.view.all", "scope_resource.update.all")))
+	ctx = session.WithAnonymousUserAccount(permissions.WithManager(ctx, pm))
+	ctx = session.WithAuthorizerCode(session.WithCredentialScopeHolder(ctx), authorizerCode)
+	if scopes != nil {
+		session.SetCredentialScopes(ctx, scopes)
+	}
+	return ctx
+}
+
+func TestDirectivesRefuseChangesToAReadOnlyKey(t *testing.T) {
+	t.Parallel()
+
+	next := func(context.Context) (any, error) { return "ok", nil }
+	readKey := scopeDirectiveContext(t, session.AuthorizerCodeDirectToken, session.CredentialScopeRead)
+
+	_, err := HasPermissions[*permUser, *cacheTestAccount](readKey, nil, next, []string{"scope_resource.update.*"})
+	var scopeError *gqlerror.Error
+	if !errors.As(err, &scopeError) || scopeError.Extensions["code"] != APIKeyScopeErrorCode || scopeError.Extensions["scope"] != session.CredentialScopeWrite {
+		t.Fatalf("update with a read key: err = %v, want the API key scope error", err)
+	}
+	if scopeError.Message != "the API key lacks the write scope: access forbidden" {
+		t.Fatalf("message = %q", scopeError.Message)
+	}
+	if result, err := HasPermissions[*permUser, *cacheTestAccount](readKey, nil, next, []string{"scope_resource.view.*"}); err != nil || result != "ok" {
+		t.Fatalf("view with a read key: result = %v, err = %v", result, err)
+	}
+	if result, err := SkipNoPermissions(readKey, nil, next, []string{"scope_resource.update.*"}); err != nil || result != nil {
+		t.Fatalf("skip directive with a read key: result = %v, err = %v", result, err)
+	}
+	if result, err := SkipNoPermissions(readKey, nil, next, []string{"scope_resource.view.*"}); err != nil || result != "ok" {
+		t.Fatalf("skip directive read with a read key: result = %v, err = %v", result, err)
+	}
+}
+
+func TestDirectivesPassChangesToAWriteKeyAndALogin(t *testing.T) {
+	t.Parallel()
+
+	next := func(context.Context) (any, error) { return "ok", nil }
+	for name, ctx := range map[string]context.Context{
+		"write key": scopeDirectiveContext(t, session.AuthorizerCodeDirectToken, session.CredentialScopeRead, session.CredentialScopeWrite),
+		"login":     scopeDirectiveContext(t, "jwt"),
+	} {
+		if result, err := HasPermissions[*permUser, *cacheTestAccount](ctx, nil, next, []string{"scope_resource.update.*"}); err != nil || result != "ok" {
+			t.Errorf("%s: result = %v, err = %v", name, result, err)
+		}
+		if result, err := SkipNoPermissions(ctx, nil, next, []string{"scope_resource.update.*"}); err != nil || result != "ok" {
+			t.Errorf("%s skip directive: result = %v, err = %v", name, result, err)
+		}
 	}
 }

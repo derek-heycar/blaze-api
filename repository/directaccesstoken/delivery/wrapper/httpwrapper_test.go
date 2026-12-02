@@ -141,7 +141,7 @@ func TestHTTPWrapperCarriesTokenScopes(t *testing.T) {
 	env.accounts.EXPECT().LoadPermissions(gomock.Any(), accountObject, userObject).Return(nil).AnyTimes()
 
 	token := validToken()
-	token.Scopes = []string{"read", "run_pause"}
+	token.Scopes = []string{"read", "write"}
 	var handlerScopes []string
 	handlerHasScopes := false
 	recorder := env.serve(fakeTokens{token: token}, func(_ http.ResponseWriter, request *http.Request) {
@@ -150,7 +150,7 @@ func TestHTTPWrapperCarriesTokenScopes(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d", recorder.Code)
 	}
-	if !handlerHasScopes || len(handlerScopes) != 2 || handlerScopes[0] != "read" || handlerScopes[1] != "run_pause" {
-		t.Fatalf("scopes = %v (set %v), want [read run_pause]", handlerScopes, handlerHasScopes)
+	if !handlerHasScopes || len(handlerScopes) != 2 || handlerScopes[0] != "read" || handlerScopes[1] != "write" {
+		t.Fatalf("scopes = %v (set %v), want [read write]", handlerScopes, handlerHasScopes)
 	}
 }

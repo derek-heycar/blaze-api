@@ -6,6 +6,11 @@ import (
 	"sync"
 )
 
+const (
+	CredentialScopeRead  = "read"
+	CredentialScopeWrite = "write"
+)
+
 type credentialScopeHolder struct {
 	mutex  sync.RWMutex
 	scopes []string
@@ -45,4 +50,12 @@ func CredentialScopes(ctx context.Context) ([]string, bool) {
 func HasCredentialScope(ctx context.Context, scope string) bool {
 	scopes, ok := CredentialScopes(ctx)
 	return ok && slices.Contains(scopes, scope)
+}
+
+func IsReadOnlyCredential(ctx context.Context) bool {
+	if HasCredentialScope(ctx, CredentialScopeWrite) {
+		return false
+	}
+	_, isSet := CredentialScopes(ctx)
+	return isSet || IsDirectTokenSession(ctx)
 }

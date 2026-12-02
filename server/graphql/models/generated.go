@@ -527,24 +527,22 @@ type StatusResponse struct {
 }
 
 // What a session authenticated by the token may do.
-// READ: queries; every token has it. WRITE: create, update and filter mutations. RUN_PAUSE: run and pause mutations.
+// READ: look, change nothing; every token has it. WRITE: everything the user's role allows.
 type DirectAccessTokenScope string
 
 const (
-	DirectAccessTokenScopeRead     DirectAccessTokenScope = "READ"
-	DirectAccessTokenScopeWrite    DirectAccessTokenScope = "WRITE"
-	DirectAccessTokenScopeRunPause DirectAccessTokenScope = "RUN_PAUSE"
+	DirectAccessTokenScopeRead  DirectAccessTokenScope = "READ"
+	DirectAccessTokenScopeWrite DirectAccessTokenScope = "WRITE"
 )
 
 var AllDirectAccessTokenScope = []DirectAccessTokenScope{
 	DirectAccessTokenScopeRead,
 	DirectAccessTokenScopeWrite,
-	DirectAccessTokenScopeRunPause,
 }
 
 func (e DirectAccessTokenScope) IsValid() bool {
 	switch e {
-	case DirectAccessTokenScopeRead, DirectAccessTokenScopeWrite, DirectAccessTokenScopeRunPause:
+	case DirectAccessTokenScopeRead, DirectAccessTokenScopeWrite:
 		return true
 	}
 	return false

@@ -14,12 +14,11 @@ func TestNormalizeScopes(t *testing.T) {
 		want  []string
 		err   error
 	}{
-		"nil means every scope":      {input: nil, want: []string{ScopeRead, ScopeRunPause, ScopeWrite}},
-		"read is always added":       {input: []string{ScopeWrite}, want: []string{ScopeRead, ScopeWrite}},
-		"run_pause gets read":        {input: []string{ScopeRunPause}, want: []string{ScopeRead, ScopeRunPause}},
+		"nil means read only":        {input: nil, want: []string{ScopeRead}},
 		"empty list means read only": {input: []string{}, want: []string{ScopeRead}},
+		"read is always added":       {input: []string{ScopeWrite}, want: []string{ScopeRead, ScopeWrite}},
 		"duplicates are removed":     {input: []string{ScopeRead, ScopeRead}, want: []string{ScopeRead}},
-		"subset is sorted":           {input: []string{ScopeWrite, ScopeRunPause}, want: []string{ScopeRead, ScopeRunPause, ScopeWrite}},
+		"run_pause is unknown":       {input: []string{"run_pause"}, err: ErrUnknownScope},
 		"unknown scope is rejected":  {input: []string{ScopeRead, "admin"}, err: ErrUnknownScope},
 	}
 	for name, testCase := range cases {
